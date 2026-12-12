@@ -122,11 +122,52 @@ const SPECS: Spec[] = [
     render: (r, pets) =>
       `- ${petName(pets, r.pet_id)} · ${r.kind} · ${r.day} ${dash(r.time)} · ${r.status} · ${dash(r.place)} · ${dash(r.reason)}`,
   },
+  {
+    kind: 'weight', file: 'weights.md', table: 'mascotas_weights', order: 'pet_id, day, created_at, id',
+    cols: [
+      { key: 'id', check: name }, { key: 'pet_id', check: name }, { key: 'day', check: day },
+      { key: 'kg', check: (v) => real(v) && (v as number) > 0 && (v as number) <= 500 },
+      { key: 'by_id', check: () => true, user: true }, { key: 'created_at', check: iso },
+    ],
+    render: (r, pets) => `- ${petName(pets, r.pet_id)} · ${r.day} · ${r.kg} kg · ${dash(r.by_id)}`,
+  },
+  {
+    kind: 'supply', file: 'supplies.md', table: 'mascotas_supplies', order: 'created_at, id',
+    cols: [
+      { key: 'id', check: name }, { key: 'name', check: name }, { key: 'for_species', check: orNull(oneOf(...SPECIES)) },
+      { key: 'for_pet_id', check: orNull(name) },
+      { key: 'category', check: oneOf('comida', 'arena', 'medicamentos', 'accesorios', 'otro') },
+      { key: 'mode', check: oneOf('consumible', 'periodico') }, { key: 'unit_label', check: text },
+      { key: 'unit_days', check: (v) => real(v) && (v as number) > 0 },
+      { key: 'units_closed', check: (v) => Number.isInteger(v) && (v as number) >= 0 },
+      { key: 'opened_day', check: orNull(day) }, { key: 'last_used_day', check: orNull(day) },
+      { key: 'warn_days', check: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 60 },
+      { key: 'grocery_item_id', check: orNull(text) }, { key: 'notes', check: text },
+      { key: 'created_by', check: () => true, user: true }, { key: 'created_at', check: iso }, { key: 'archived_at', check: orNull(iso) },
+    ],
+    render: (r, pets) =>
+      `- ${inline(r.name)} · ${r.category} · ${r.mode} · ${r.unit_days} días por ${inline(r.unit_label)} · cerradas ${r.units_closed} · ` +
+      `para ${r.for_pet_id ? petName(pets, r.for_pet_id) : dash(r.for_species)} · archivado ${dash(r.archived_at)}`,
+  },
+  {
+    kind: 'expense', file: 'expenses.md', table: 'mascotas_expenses', order: 'day, created_at, id',
+    cols: [
+      { key: 'id', check: name }, { key: 'day', check: day },
+      { key: 'amount_crc', check: (v) => Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100000000 },
+      { key: 'category', check: oneOf('vet', 'groomer', 'comida', 'arena', 'medicamentos', 'accesorios', 'otro') },
+      { key: 'pet_id', check: orNull(name) }, { key: 'note', check: text },
+      { key: 'source', check: oneOf('manual', 'cita', 'compra') }, { key: 'source_id', check: orNull(text) },
+      { key: 'by_id', check: () => true, user: true }, { key: 'created_at', check: iso },
+    ],
+    render: (r, pets) =>
+      `- ${r.day} · ₡${r.amount_crc} · ${r.category} · ${r.pet_id ? petName(pets, r.pet_id) : 'De la casa'} · ${dash(r.note)} · ${r.source}`,
+  },
 ];
 const FILES = SPECS.map((s) => s.file).sort();
 const TITLES: Record<string, string> = {
   pet: 'Mascotas', walk: 'Paseos', meal: 'Comidas', 'meal-skip': 'Comidas que no se comieron', med: 'Medicamentos',
   dose: 'Dosis dadas', care: 'Vacunas y desparasitación', appt: 'Citas',
+  weight: 'Pesos', supply: 'Inventario', expense: 'Gastos',
 };
 
 export function exportMascotas(db: DB): ExportFile[] {

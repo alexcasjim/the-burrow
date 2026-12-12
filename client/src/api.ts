@@ -1775,6 +1775,7 @@ export type MascotaMed = {
 export type MascotasState = {
   day: string; pets: MascotaPet[]; walks: MascotaWalk[]; meals: MascotaMeal[]; doses: MascotaDose[];
   appts: MascotaAppt[]; care: MascotaCare[]; people: { id: string; name: string }[];
+  supplies: MascotaSupply[];
 };
 export type MascotaEvent = {
   at: string; day: string; kind: 'walk' | 'meal_skip' | 'dose' | 'care' | 'appt' | 'meal'; text: string; by_name: string | null;
@@ -1782,10 +1783,42 @@ export type MascotaEvent = {
 export type MascotaFichaData = {
   pet: MascotaPet; meds: MascotaMed[]; care: MascotaCare[]; appts: MascotaAppt[];
   meals: { day: string; slot: MascotaSlot; done: boolean; skipped: boolean }[]; events: MascotaEvent[];
+  weights: MascotaWeight[]; weight_alert: string | null; expenses: MascotaExpense[]; expense_totals: { month: number; year: number };
+};
+/** Phase 2 (var/plan-mascotas-f2.md section 4): peso, inventario y gastos. */
+export type MascotaWeight = { id: string; pet_id: string; day: string; kg: number; by_name: string | null };
+export type MascotaSupplyCategory = 'comida' | 'arena' | 'medicamentos' | 'accesorios' | 'otro';
+export type MascotaSupplyMode = 'consumible' | 'periodico';
+export type MascotaSupply = {
+  id: string; name: string; for_species: MascotaSpecies | null; for_pet_id: string | null; for_label: string;
+  category: MascotaSupplyCategory; mode: MascotaSupplyMode; unit_label: string; unit_days: number; units_closed: number;
+  opened_day: string | null; last_used_day: string | null; next_use_day: string | null; warn_days: number; days_left: number;
+  state: 'ok' | 'poco' | 'agotado'; percent: number; in_grocery: boolean; notes: string;
+};
+export type MascotaExpenseCategory = 'vet' | 'groomer' | 'comida' | 'arena' | 'medicamentos' | 'accesorios' | 'otro';
+export type MascotaExpense = {
+  id: string; day: string; amount_crc: number; category: MascotaExpenseCategory; pet_id: string | null; pet_name: string | null;
+  note: string; source: 'manual' | 'cita' | 'compra'; source_id: string | null; by_name: string | null;
+};
+export type MascotaMonth = {
+  month: string; total: number; prev_month: string; prev_total: number; delta_pct: number | null;
+  by_category: { category: MascotaExpenseCategory; total: number }[];
+  by_pet: { pet_id: string | null; name: string; total: number }[];
+  items: MascotaExpense[];
+};
+export type MascotaSupplyInput = {
+  name: string; for_species?: MascotaSpecies | null; for_pet_id?: string | null; category: MascotaSupplyCategory; mode: MascotaSupplyMode;
+  unit_label?: string; unit_days: number; units_closed?: number; opened_day?: string | null; last_used_day?: string | null;
+  warn_days?: number; notes?: string;
+};
+export type MascotaExpenseInput = {
+  amount_crc: number; day?: string; category: MascotaExpenseCategory; pet_id?: string | null; note?: string;
+  source?: 'manual' | 'cita' | 'compra'; source_id?: string | null;
 };
 export type MascotasWidget = {
   pending: { kind: 'walk' | 'meal' | 'dose'; text: string }[]; pending_count: number;
   next_appt: { pet_name: string; kind: MascotaApptKind; day: string; time: string } | null;
+  low_supplies: { name: string; days_left: number; in_grocery: boolean }[];
 };
 /** The body of a create/edit pet form. Empty strings are sent as "" (clears the field), null clears a number. */
 export type MascotaPetInput = {
@@ -3489,6 +3522,19 @@ export const api = {
   deleteMascotaCare: (id: string) => mascotasPost<unknown>(`/care/${encodeURIComponent(id)}/delete`, {}),
   createMascotaAppt: (input: MascotaApptInput) => mascotasPost<MascotaAppt>('/appts', input),
   updateMascotaAppt: (id: string, input: Partial<MascotaApptInput>) => mascotasPost<MascotaAppt>(`/appts/${encodeURIComponent(id)}`, input, 'PATCH'),
+  addMascotaWeight: (petId: string, input: { kg: number; day?: string }) => mascotasPost<MascotaWeight>(`/pets/${encodeURIComponent(petId)}/weights`, input),
+  deleteMascotaWeight: (id: string) => mascotasPost<{ ok: true }>(`/weights/${encodeURIComponent(id)}/delete`, {}),
+  createMascotaSupply: (input: MascotaSupplyInput) => mascotasPost<MascotaSupply>('/supplies', input),
+  updateMascotaSupply: (id: string, input: Partial<MascotaSupplyInput>) => mascotasPost<MascotaSupply>(`/supplies/${encodeURIComponent(id)}`, input, 'PATCH'),
+  archiveMascotaSupply: (id: string) => mascotasPost<{ ok: true }>(`/supplies/${encodeURIComponent(id)}/archive`, {}),
+  openMascotaSupply: (id: string, day?: string) => mascotasPost<MascotaSupply>(`/supplies/${encodeURIComponent(id)}/open`, { day }),
+  useMascotaSupply: (id: string, day?: string) => mascotasPost<MascotaSupply>(`/supplies/${encodeURIComponent(id)}/use`, { day }),
+  boughtMascotaSupply: (id: string, input: { units: number; price_crc?: number; day?: string }) =>
+    mascotasPost<{ supply: MascotaSupply; expense: MascotaExpense | null }>(`/supplies/${encodeURIComponent(id)}/bought`, input),
+  mascotaExpenses: (month?: string) => call<MascotaMonth>(`/api/m/mascotas/expenses${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+  createMascotaExpense: (input: MascotaExpenseInput) => mascotasPost<MascotaExpense>('/expenses', input),
+  updateMascotaExpense: (id: string, input: Partial<MascotaExpenseInput>) => mascotasPost<MascotaExpense>(`/expenses/${encodeURIComponent(id)}`, input, 'PATCH'),
+  deleteMascotaExpense: (id: string) => mascotasPost<{ ok: true }>(`/expenses/${encodeURIComponent(id)}/delete`, {}),
   schoolState: () => call<SchoolState>('/api/m/school/state'),
   schoolKeeper: () => call<SchoolKeeperState>('/api/m/school/keeper'),
   setSchoolStudent: (userId: string, enabled: boolean) =>

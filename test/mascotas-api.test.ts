@@ -276,3 +276,177 @@ describe('mascotas api', () => {
     expect(snap()).toBe(before);
   });
 });
+
+import { syncSupplyAlerts, clockAudit } from '../server/modules/mascotas/sync.ts';
+
+describe('mascotas phase 2 api', () => {
+  const mkPet = (app: App, cookie: string, name = 'Zz Firulais') => pet(app, cookie, { name, species: 'perro' });
+
+  test('weights update the pet weight, delete recomputes, ficha carries chart data and alert', async () => {
+    const { app, cookie } = setup();
+    const p = await mkPet(app, cookie);
+    const a = await ok(app, cookie, `${M}/pets/${p.id}/weights`, 'POST', { kg: 10, day: '2026-01-01' });
+    expect(a).toMatchObject({ pet_id: p.id, kg: 10, by_name: 'Alex' });
+    const b = await ok(app, cookie, `${M}/pets/${p.id}/weights`, 'POST', { kg: 8.5, day: '2026-02-01' });
+    await ok(app, cookie, `${M}/pets/${p.id}/weights`, 'POST', { kg: 9, day: '2025-12-01' }); // older day, not the latest
+    let ficha = await ok(app, cookie, `${M}/pets/${p.id}`);
+    expect(ficha.pet.weight_kg).toBe(8.5);
+    expect(ficha.weights.map((w: J) => w.kg)).toEqual([9, 10, 8.5]);
+    expect(ficha.weight_alert).toContain('Bajó 15 %');
+    expect(await ok(app, cookie, `${M}/weights/${b.id}/delete`, 'POST')).toEqual({ ok: true });
+    ficha = await ok(app, cookie, `${M}/pets/${p.id}`);
+    expect(ficha.pet.weight_kg).toBe(10);
+    for (const kg of [0, -1, 501, '3', null]) {
+      expect((await call(app, cookie, `${M}/pets/${p.id}/weights`, 'POST', { kg })).status).toBe(400);
+    }
+    expect((await call(app, cookie, `${M}/pets/${p.id}/weights`, 'POST', { kg: 5, day: 'mañana' })).status).toBe(400);
+    expect((await call(app, cookie, `${M}/weights/nope/delete`, 'POST')).status).toBe(404);
+    await ok(app, cookie, `${M}/weights/${a.id}/delete`, 'POST');
+    await ok(app, cookie, `${M}/pets/${p.id}`);
+  });
+
+  test('supplies: open, use, bought with expense, validation, ordering', async () => {
+    const { app, cookie } = setup();
+    const p = await mkPet(app, cookie);
+    const t = TODAY();
+    const food = await ok(app, cookie, `${M}/supplies`, 'POST', {
+      name: 'Zz Croquetas', for_species: 'perro', category: 'comida', mode: 'consumible', unit_label: 'bolsa',
+      unit_days: 30, units_closed: 1, opened_day: shiftDay(t, -10), warn_days: 5,
+    });
+    expect(food).toMatchObject({ for_label: 'Perros', days_left: 50, state: 'ok', percent: 100, in_grocery: false, next_use_day: null });
+    const pipette = await ok(app, cookie, `${M}/supplies`, 'POST', {
+      name: 'Zz Pipeta', for_pet_id: p.id, category: 'medicamentos', mode: 'periodico', unit_label: 'pipeta',
+      unit_days: 30, units_closed: 0, last_used_day: shiftDay(t, -10),
+    });
+    expect(pipette).toMatchObject({ for_label: 'Zz Firulais', days_left: 20, next_use_day: shiftDay(t, 20) });
+    const opened = await ok(app, cookie, `${M}/supplies/${food.id}/open`, 'POST', {});
+    expect(opened).toMatchObject({ units_closed: 0, opened_day: t, days_left: 30 });
+    const err = await call(app, cookie, `${M}/supplies/${food.id}/open`, 'POST', {});
+    expect(err.status).toBe(400);
+    expect(JSON.stringify(await err.json())).toContain('No hay unidades cerradas');
+    expect((await call(app, cookie, `${M}/supplies/${food.id}/use`, 'POST', {})).status).toBe(400);
+    expect((await call(app, cookie, `${M}/supplies/${pipette.id}/open`, 'POST', {})).status).toBe(400);
+    const used = await ok(app, cookie, `${M}/supplies/${pipette.id}/use`, 'POST', {});
+    expect(used).toMatchObject({ last_used_day: t, days_left: 30 });
+    const bought = await ok(app, cookie, `${M}/supplies/${food.id}/bought`, 'POST', { units: 2, price_crc: 45000 });
+    expect(bought.supply).toMatchObject({ units_closed: 2, days_left: 90 });
+    expect(bought.expense).toMatchObject({ amount_crc: 45000, category: 'comida', source: 'compra', source_id: food.id, pet_id: null, by_name: 'Alex' });
+    const free = await ok(app, cookie, `${M}/supplies/${food.id}/bought`, 'POST', { units: 1 });
+    expect(free.expense).toBeNull();
+    for (const bad of [
+      { name: '', category: 'comida', mode: 'consumible', unit_days: 3 },
+      { name: 'x', category: 'nada', mode: 'consumible', unit_days: 3 },
+      { name: 'x', category: 'comida', mode: 'raro', unit_days: 3 },
+      { name: 'x', category: 'comida', mode: 'consumible', unit_days: 0 },
+      { name: 'x', category: 'comida', mode: 'consumible', unit_days: 3, units_closed: -1 },
+      { name: 'x', category: 'comida', mode: 'consumible', unit_days: 3, warn_days: 61 },
+      { name: 'x', category: 'comida', mode: 'consumible', unit_days: 3, for_species: 'perro', for_pet_id: p.id },
+      { name: 'x', category: 'comida', mode: 'consumible', unit_days: 3, notes: 'n'.repeat(501) },
+    ]) expect((await call(app, cookie, `${M}/supplies`, 'POST', bad)).status).toBe(400);
+    // an unknown pet is a 404, as everywhere in phase 1
+    expect((await call(app, cookie, `${M}/supplies`, 'POST', { name: 'x', category: 'comida', mode: 'consumible', unit_days: 3, for_pet_id: 'pet_nope' })).status).toBe(404);
+    expect((await call(app, cookie, `${M}/supplies/${food.id}/bought`, 'POST', { units: 0 })).status).toBe(400);
+    const patched = await ok(app, cookie, `${M}/supplies/${food.id}`, 'PATCH', { name: 'Zz Croquetas Pro', warn_days: 7 });
+    expect(patched).toMatchObject({ name: 'Zz Croquetas Pro', warn_days: 7 });
+    const state = await ok(app, cookie, `${M}/state`);
+    expect(state.supplies.map((s: J) => s.id).sort()).toEqual([food.id, pipette.id].sort());
+    await ok(app, cookie, `${M}/supplies/${pipette.id}/archive`, 'POST');
+    expect((await ok(app, cookie, `${M}/state`)).supplies).toHaveLength(1);
+    expect((await call(app, cookie, `${M}/supplies/${pipette.id}/use`, 'POST', {})).status).toBe(404);
+  });
+
+  test('low stock adds one grocery item, bought closes it and resets; start path syncs and audits', async () => {
+    const { app, cookie } = setup();
+    const t = TODAY();
+    const groceries = () => app.db.query<{ id: string; name: string; state: string }, []>('SELECT id, name, state FROM grocery_items ORDER BY created_at, id').all();
+    const low = await ok(app, cookie, `${M}/supplies`, 'POST', {
+      name: 'Zz Arena', category: 'arena', mode: 'consumible', unit_days: 10, units_closed: 0, opened_day: shiftDay(t, -7), warn_days: 5,
+    });
+    expect(low).toMatchObject({ state: 'poco', days_left: 3, in_grocery: true });
+    expect(groceries()).toEqual([expect.objectContaining({ name: 'Zz Arena (Mascotas)', state: 'active' })]);
+    const w = (await ok(app, cookie, `${M}/state`)).supplies[0];
+    expect(w.in_grocery).toBe(true);
+    // another mutation while still low does not add again
+    await ok(app, cookie, `${M}/supplies/${low.id}`, 'PATCH', { notes: 'una nota' });
+    expect(groceries()).toHaveLength(1);
+    // the widget lists it
+    const widget = mascotas.widget({ db: app.db, userId: userId('Alex'), today: new Date() }) as J;
+    expect(widget.low_supplies).toEqual([{ name: 'Zz Arena', days_left: 3, in_grocery: true }]);
+    // bought: item done, link reset, restocked so not re-added
+    const bought = await ok(app, cookie, `${M}/supplies/${low.id}/bought`, 'POST', { units: 3 });
+    expect(bought.supply.in_grocery).toBe(false);
+    expect(groceries()[0]!.state).toBe('done');
+    expect(app.db.query<{ g: string | null }, [string]>('SELECT grocery_item_id AS g FROM mascotas_supplies WHERE id = ?').get(low.id)!.g).toBeNull();
+    expect(groceries()).toHaveLength(1);
+    expect(app.db.query("SELECT 1 FROM audit_log WHERE action = 'grocery.item.done'").all()).toHaveLength(1);
+
+    // item bought in the grocery list while still low: not re-added (no spam)
+    const second = await ok(app, cookie, `${M}/supplies`, 'POST', {
+      name: 'Zz Pasto', category: 'otro', mode: 'consumible', unit_days: 4, opened_day: shiftDay(t, -3),
+    });
+    const itemId = app.db.query<{ g: string }, [string]>('SELECT grocery_item_id AS g FROM mascotas_supplies WHERE id = ?').get(second.id)!.g;
+    app.db.query("UPDATE grocery_items SET state = 'done' WHERE id = ?").run(itemId);
+    expect(syncSupplyAlerts(app.db, t, clockAudit(app.db))).toEqual([]);
+    expect(groceries().filter((g) => g.name === 'Zz Pasto (Mascotas)')).toHaveLength(1);
+
+    // start path: a supply made low behind the API's back is picked up by the sync, audited as the system
+    app.db.query(
+      `INSERT INTO mascotas_supplies (id, name, category, mode, unit_label, unit_days, units_closed, opened_day, warn_days, created_by, created_at)
+       VALUES ('sup_zz_bg', 'Zz Fondo', 'otro', 'consumible', 'unidad', 5, 0, ?, 2, NULL, ?)`,
+    ).run(shiftDay(t, -4), new Date().toISOString());
+    const before = app.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM audit_log WHERE actor LIKE 'anon%' OR via = 'mascotas.sync' OR meta LIKE '%mascotas.sync%'").get()!.n;
+    expect(syncSupplyAlerts(app.db, t, clockAudit(app.db))).toEqual(['sup_zz_bg']);
+    expect(syncSupplyAlerts(app.db, t, clockAudit(app.db))).toEqual([]);
+    const row = app.db.query<{ g: string }, []>("SELECT grocery_item_id AS g FROM mascotas_supplies WHERE id = 'sup_zz_bg'").get()!;
+    const item = app.db.query<{ name: string; added_by: string }, [string]>('SELECT name, added_by FROM grocery_items WHERE id = ?').get(row.g)!;
+    expect(item.name).toBe('Zz Fondo (Mascotas)');
+    expect(item.added_by).toBe(userId('Alex')); // first admin when the supply has no creator
+    const audits = app.db.query<{ action: string; meta: string }, []>("SELECT action, meta FROM audit_log WHERE meta LIKE '%mascotas.sync%' ORDER BY id").all();
+    expect(audits.map((a) => a.action)).toEqual(['grocery.item.add', 'mascotas.supply.grocery']);
+    expect(before).toBe(0);
+  });
+
+  test('expenses: CRUD, month summary with previous month, validation', async () => {
+    const { app, cookie } = setup();
+    const p = await mkPet(app, cookie);
+    const a = await ok(app, cookie, `${M}/expenses`, 'POST', { amount_crc: 20000, day: '2026-02-10', category: 'comida' });
+    const b = await ok(app, cookie, `${M}/expenses`, 'POST', { amount_crc: 15000, day: '2026-03-05', category: 'vet', pet_id: p.id, note: 'Control' });
+    const c = await ok(app, cookie, `${M}/expenses`, 'POST', { amount_crc: 25000, day: '2026-03-20', category: 'comida' });
+    expect(b).toMatchObject({ pet_name: 'Zz Firulais', source: 'manual', by_name: 'Alex' });
+    const m = await ok(app, cookie, `${M}/expenses?month=2026-03`);
+    expect(m).toMatchObject({ month: '2026-03', total: 40000, prev_month: '2026-02', prev_total: 20000, delta_pct: 100 });
+    expect(m.by_category).toEqual([{ category: 'comida', total: 25000 }, { category: 'vet', total: 15000 }]);
+    expect(m.by_pet).toEqual([{ pet_id: null, name: 'De la casa', total: 25000 }, { pet_id: p.id, name: 'Zz Firulais', total: 15000 }]);
+    expect(m.items.map((e: J) => e.id)).toEqual([c.id, b.id]);
+    expect((await ok(app, cookie, `${M}/expenses?month=2026-02`)).delta_pct).toBeNull();
+    expect((await ok(app, cookie, `${M}/expenses`)).month).toBe(TODAY().slice(0, 7));
+    const edited = await ok(app, cookie, `${M}/expenses/${c.id}`, 'PATCH', { amount_crc: 30000, note: 'Pro' });
+    expect(edited).toMatchObject({ amount_crc: 30000, note: 'Pro' });
+    const ficha = await ok(app, cookie, `${M}/pets/${p.id}`);
+    expect(ficha.expenses.map((e: J) => e.id)).toEqual([b.id]);
+    const inThisYear = TODAY().startsWith('2026') ? 15000 : 0;
+    expect(ficha.expense_totals).toEqual({ month: 0, year: inThisYear });
+    expect((await call(app, cookie, `${M}/expenses`, 'POST', { amount_crc: 5, category: 'vet', pet_id: 'pet_nope' })).status).toBe(404);
+    await ok(app, cookie, `${M}/expenses`, 'POST', { amount_crc: 9000, category: 'groomer', pet_id: p.id, source: 'cita', source_id: 'appt_x' });
+    expect((await ok(app, cookie, `${M}/pets/${p.id}`)).expense_totals).toEqual({ month: 9000, year: inThisYear + 9000 });
+    expect(await ok(app, cookie, `${M}/expenses/${a.id}/delete`, 'POST')).toEqual({ ok: true });
+    expect((await ok(app, cookie, `${M}/expenses?month=2026-02`)).total).toBe(0);
+    for (const bad of [
+      { amount_crc: 0, category: 'vet' }, { amount_crc: 1.5, category: 'vet' }, { amount_crc: 100000001, category: 'vet' },
+      { amount_crc: 5, category: 'otra' }, { amount_crc: 5, category: 'vet', source: 'x' }, { amount_crc: 5, category: 'vet', day: '10/3' },
+      { amount_crc: 5, category: 'vet', note: 'n'.repeat(201) },
+    ]) expect((await call(app, cookie, `${M}/expenses`, 'POST', bad)).status).toBe(400);
+    expect((await call(app, cookie, `${M}/expenses?month=2026-13`)).status).toBe(400);
+    expect((await call(app, cookie, `${M}/expenses/nope/delete`, 'POST')).status).toBe(404);
+  });
+
+  test('guests cannot reach the phase 2 routes', async () => {
+    const app = freshApp();
+    const guest = createUser(app.db, { name: 'Zz Guest', username: 'zz.guest2', role: 'guest', auth_kind: 'password', glyph: '🌻', blurb: '', sort: 50 });
+    setGrants(app.db, guest.id, ['grocery']);
+    const cookie = sessionFor(app, guest.id);
+    for (const [path, method] of [[`${M}/expenses`, 'GET'], [`${M}/expenses`, 'POST'], [`${M}/supplies`, 'POST'], [`${M}/pets/x/weights`, 'POST']] as const) {
+      expect([403, 404]).toContain((await call(app, cookie, path, method, method === 'POST' ? {} : undefined)).status);
+    }
+  });
+});

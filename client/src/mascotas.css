@@ -395,3 +395,171 @@ a.mas-pet { color: var(--ink); text-decoration: none; }
   .mas-td-actions { text-align: left; }
   .mas-confirm { justify-content: flex-start; }
 }
+
+/* =====================================================================
+   FASE 2 — inventario, peso y gastos (maqueta: var/mockup-mascotas-f2.html).
+   Every state is a mark AND a word; the bars carry numbers beside them.
+   ===================================================================== */
+
+.mas-region-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.mas-region-head .mas-region-title { margin: 0; }
+.mas-big { font-family: var(--display); font-size: 36px; font-weight: 600; line-height: 1; color: var(--ink); }
+.mas-after-title { margin-top: var(--sp-5); }
+.mas-ptxt { margin: 0 0 var(--sp-2); color: var(--ink); font-size: 16px; }
+.mas-check { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap-target); color: var(--ink); font-size: 15px; }
+.mas-check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.mas-okline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--card-padding);
+  background-color: var(--surface-2);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink);
+  font-size: 15px;
+}
+.mas-costcard .mas-okline { border-top: 0; }
+
+/* ---- inline forms (inside a sheet, under their row or heading) ---- */
+.mas-fform { padding: 14px var(--card-padding) 16px 60px; background-color: var(--surface-2); border-top: 1px solid var(--line-soft); color: var(--ink); }
+.mas-fform-flat { padding-left: var(--card-padding); }
+.mas-ftitle { margin: 0 0 10px; color: var(--ink); font-family: var(--display); font-size: 18px; font-weight: 600; }
+.mas-fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--sp-3) var(--sp-4); align-items: end; }
+.mas-fform .mas-input { background-color: var(--surface); border-color: var(--ink-3); }
+.mas-fform .mas-form-error { display: flex; align-items: center; gap: var(--sp-2); background-color: var(--surface); }
+.mas-fform .mas-field-wide { grid-column: 1 / -1; }
+
+/* ---- inventario ---- */
+.mas-inv .mas-row { align-items: flex-start; padding-top: 14px; padding-bottom: 14px; }
+.mas-inv .mas-lead { margin-top: 2px; }
+.mas-fine { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
+.mas-fine-note { font-size: 13px; }
+.mas-invbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
+.mas-meter {
+  flex: 1;
+  min-width: 120px;
+  height: 14px;
+  overflow: hidden;
+  background-color: var(--surface-3);
+  border: 1px solid var(--ink-3);
+  border-radius: var(--radius-pill);
+}
+.mas-invbar .mas-meter { max-width: 300px; }
+.mas-meter i { display: block; height: 100%; background-color: var(--accent-2); }
+.mas-meter.mas-poco i { background-color: var(--accent); }
+.mas-meter.mas-agotado { border-style: dashed; }
+.mas-state { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.mas-state.mas-poco, .mas-state.mas-agotado { color: var(--accent-ink); }
+.mas-acts2 { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
+.mas-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.mas-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px var(--card-padding);
+  background-color: var(--surface-2);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.mas-legend .mas-state { font-size: 13px; }
+.mas-inv .mas-aside { max-width: 60%; }
+
+/* ---- gastos ---- */
+.mas-mhead { display: flex; align-items: center; gap: var(--sp-2); padding: 10px var(--card-padding); border-bottom: 1px solid var(--line-soft); }
+.mas-mhead h3 { min-width: 190px; margin: 0; color: var(--ink); font-family: var(--display); font-size: 22px; font-weight: 600; text-align: center; }
+.mas-iconbtn {
+  display: grid;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+.mas-iconbtn:disabled { cursor: default; background-color: var(--disabled-bg); border: 1px dashed var(--disabled-line); color: var(--disabled-ink); }
+.mas-iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mas-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 22px; padding: var(--card-padding); }
+.mas-total .mas-big { font-size: 48px; }
+.mas-cmp { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 15px; }
+.mas-bars-two { margin-top: var(--sp-4); }
+.mas-bars { display: grid; gap: 6px; padding: 6px var(--card-padding) var(--card-padding); }
+.mas-brow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 92px; align-items: center; gap: var(--sp-3); min-height: 32px; color: var(--ink); font-size: 15px; }
+.mas-blbl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.mas-bamt { text-align: right; font-variant-numeric: tabular-nums; }
+.mas-brow .mas-meter { min-width: 0; }
+.mas-catc { display: inline-flex; align-items: center; gap: 6px; }
+.mas-tablewrap td .mas-catc { white-space: nowrap; }
+.mas-tablewrap td.mas-amt, .mas-tablewrap th.mas-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mas-lhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 8px var(--card-padding);
+  background-color: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.mas-lhead + .mas-fform { border-top: 1px solid var(--line-soft); }
+.mas-tiles { display: grid; grid-template-columns: 1fr 1fr; }
+.mas-tile { padding: var(--card-padding); }
+.mas-tile + .mas-tile { border-left: 1px solid var(--line-soft); }
+.mas-tile b { display: block; color: var(--ink-2); font-size: 11px; font-weight: 400; letter-spacing: .2em; text-transform: uppercase; }
+.mas-tile .mas-big { margin-top: var(--sp-1); }
+
+/* ---- peso ---- */
+.mas-pesohead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: 14px var(--card-padding) 0; }
+.mas-pesohead .mas-big { font-size: 44px; }
+.mas-pesohead .mas-when { color: var(--ink-2); font-size: 17px; }
+.mas-pesohead .mas-btn { margin-left: auto; }
+.mas-pesohead + .mas-fform, .mas-pesohead + .mas-empty { margin-top: var(--sp-3); }
+.mas-badge-up { border: 2px solid var(--ink-3); font-weight: 600; }
+.mas-chart-wrap { width: 100%; min-width: 0; padding: 4px 8px 8px; }
+.mas-chart-svg { display: block; max-width: 100%; height: auto; pointer-events: none; }
+.mas-chart-svg text { fill: var(--ink-2); font-family: var(--body); font-size: 12px; }
+.mas-chart-svg .mas-gl { stroke: var(--line-soft); stroke-width: 1; }
+.mas-chart-svg .mas-ax { stroke: var(--ink-3); stroke-width: 1; }
+.mas-chart-svg .mas-ln { fill: none; stroke: var(--accent-2); stroke-width: 2.5; stroke-linejoin: round; }
+.mas-chart-svg .mas-pt { fill: var(--surface); stroke: var(--accent-2); stroke-width: 2; }
+.mas-chart-svg .mas-pt.mas-last { fill: var(--accent); stroke: var(--accent); }
+.mas-chart-svg .mas-val { fill: var(--ink); font-size: 12px; }
+.mas-chart-svg .mas-val.mas-last { fill: var(--accent-ink); font-size: 14px; font-weight: 700; }
+.mas-chart-svg .mas-unit { letter-spacing: .1em; }
+.mas-chart-svg .mas-yr { fill: var(--ink-3); font-size: 11px; }
+
+@media (max-width: 900px) {
+  .mas-bars-two { grid-template-columns: minmax(0, 1fr); }
+  .mas-bars-two > .mas-sheet + .mas-sheet { margin-top: var(--sp-4); }
+}
+
+@media (max-width: 600px) {
+  .mas-region-head { flex-wrap: wrap; }
+  .mas-region-head .mas-btn { width: 100%; }
+  .mas-inv .mas-row { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .mas-inv .mas-aside { max-width: none; }
+  .mas-acts2 { align-items: stretch; width: 100%; }
+  .mas-acts2 .mas-badge { align-self: flex-start; }
+  .mas-btns { flex-direction: column; justify-content: stretch; }
+  .mas-btns .mas-btn { width: 100%; }
+  .mas-invbar .mas-meter { flex: 1 1 100%; max-width: none; }
+  .mas-fform, .mas-fform-flat { padding-left: 14px; padding-right: 14px; }
+  .mas-fgrid { grid-template-columns: minmax(0, 1fr); }
+  .mas-total .mas-big { font-size: 40px; }
+  .mas-mhead h3 { flex: 1; min-width: 0; font-size: 20px; }
+  .mas-brow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .mas-brow .mas-meter { grid-column: 1 / -1; order: 3; }
+  .mas-tile .mas-big { font-size: 28px; }
+  .mas-pesohead .mas-big { font-size: 38px; }
+  .mas-pesohead .mas-btn { width: 100%; margin-left: 0; }
+  .mas-lhead { flex-wrap: wrap; }
+  .mas-lhead .mas-btn { width: 100%; }
+  .mas-tablewrap td.mas-amt { text-align: left; }
+  .mas-tablewrap th.mas-amt { text-align: left; }
+}

@@ -6,6 +6,7 @@ import {
   type MascotaApptStatus,
   type MascotaCareInput,
   type MascotaEvent,
+  type MascotaExpenseInput,
   type MascotaFichaData,
   type MascotaMedInput,
   type MascotaPetInput,
@@ -28,11 +29,14 @@ import {
   speciesLine,
   walksLabel,
 } from '../mascotas-format.ts';
+import { apptExpenseCategory, formatKg } from '../mascotas-numbers.ts';
 import { ApptForm, CareForm, MedForm, PetForm } from './MascotaForms.tsx';
-import { ApptRow, Empty, InnerLink, Row, errorMessage } from './MascotaParts.tsx';
+import { CostPromptCard, PetGastos, type CostPrompt } from './MascotaGastos.tsx';
+import { ApptRow, Confirm, Empty, InnerLink, Row, errorMessage } from './MascotaParts.tsx';
+import { PesoTab } from './MascotaPeso.tsx';
 
-export type FichaTab = 'resumen' | 'meds' | 'vacunas' | 'citas' | 'comidas';
-export type FichaForm = 'pet' | 'med' | 'care' | 'appt' | null;
+export type FichaTab = 'resumen' | 'meds' | 'vacunas' | 'citas' | 'comidas' | 'peso' | 'gastos';
+export type FichaForm = 'pet' | 'med' | 'care' | 'appt' | 'peso' | 'gasto' | null;
 
 const TABS: readonly [FichaTab, string][] = [
   ['resumen', 'Resumen'],
@@ -40,6 +44,8 @@ const TABS: readonly [FichaTab, string][] = [
   ['vacunas', 'Vacunas y desparasitación'],
   ['citas', 'Citas'],
   ['comidas', 'Comidas'],
+  ['peso', 'Peso'],
+  ['gastos', 'Gastos'],
 ];
 
 const EVENT_ICON: Record<MascotaEvent['kind'], IconName> = {
@@ -54,6 +60,12 @@ export type FichaActions = {
   submitCare: (input: MascotaCareInput) => void;
   submitAppt: (input: MascotaApptInput) => void;
   apptStatus: (id: string, status: MascotaApptStatus) => void;
+  submitWeight: (input: { kg: number; day: string }) => void;
+  deleteWeight: (id: string) => void;
+  submitExpense: (input: MascotaExpenseInput) => void;
+  deleteExpense: (id: string) => void;
+  costSave: (amount: number) => void;
+  costSkip: () => void;
   confirm: (what: string | null) => void;
   stopMed: (id: string) => void;
   deleteCare: (id: string) => void;
@@ -71,6 +83,7 @@ export type FichaViewProps = {
   notice: string | null;
   /** The thing the person asked to stop, delete or archive, waiting for a second tap. */
   confirming: string | null;
+  costPrompt: CostPrompt | null;
   today: string;
   now: Date;
   actions: FichaActions;
@@ -86,24 +99,6 @@ function Banner({ text }: { text: string }) {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return <div><b>{label}</b><span>{value}</span></div>;
-}
-
-function Confirm({
-  id, confirming, busy, label, question, onConfirm, onAsk,
-}: {
-  id: string; confirming: string | null; busy: boolean; label: string; question: string;
-  onConfirm: () => void; onAsk: (what: string | null) => void;
-}) {
-  if (confirming !== id) {
-    return <button className="mas-btn mas-ghost mas-sm" type="button" disabled={busy} onClick={() => onAsk(id)}>{label}</button>;
-  }
-  return (
-    <span className="mas-confirm" role="group" aria-label={question}>
-      <span className="mas-m">{question}</span>
-      <button className="mas-btn mas-sm" type="button" disabled={busy} onClick={onConfirm}>Sí, {label.toLowerCase()}</button>
-      <button className="mas-btn mas-ghost mas-sm" type="button" disabled={busy} onClick={() => onAsk(null)}>No</button>
-    </span>
-  );
 }
 
 function Resumen({ ficha, now }: Pick<FichaViewProps, 'ficha' | 'now'>) {
@@ -232,7 +227,7 @@ function Comidas({ ficha, today }: Pick<FichaViewProps, 'ficha' | 'today'>) {
 }
 
 export function FichaView({
-  ficha, people, tab, form, formError, pending, notice, confirming, today, now, actions,
+  ficha, people, tab, form, formError, pending, notice, confirming, costPrompt, today, now, actions,
 }: FichaViewProps) {
   const { pet } = ficha;
   const busy = pending !== null;
@@ -245,7 +240,7 @@ export function FichaView({
     ['Chip', pet.chip],
     ['Alergias', pet.allergies],
     ['Vet de cabecera', pet.vet],
-    ['Peso', pet.weight_kg === null ? '' : `${String(pet.weight_kg).replace('.', ',')} kg`],
+    ['Peso', pet.weight_kg === null ? '' : formatKg(pet.weight_kg)],
     ['Paseos', pet.walks_per_day > 0 ? `${walksLabel(pet.walks_per_day)}${pet.walker_name ? ` · ${pet.walker_name}` : ''}` : ''],
   ];
   return (
@@ -274,6 +269,10 @@ export function FichaView({
       {form === 'care' ? <CareForm pets={pets} petId={pet.id} busy={saving} error={formError} onSubmit={actions.submitCare} onCancel={() => actions.openForm(null)} /> : null}
       {form === 'appt' ? <ApptForm pets={pets} petId={pet.id} busy={saving} error={formError} onSubmit={actions.submitAppt} onCancel={() => actions.openForm(null)} /> : null}
 
+      {costPrompt ? (
+        <CostPromptCard prompt={costPrompt} busy={saving} error={formError} onSave={actions.costSave} onSkip={actions.costSkip} />
+      ) : null}
+
       <div className="mas-tabs" role="tablist" aria-label={`Ficha de ${pet.name}`}>
         {TABS.map(([id, label]) => (
           <button
@@ -295,6 +294,41 @@ export function FichaView({
         {tab === 'vacunas' ? <Vacunas ficha={ficha} busy={busy} confirming={confirming} today={today} actions={actions} /> : null}
         {tab === 'citas' ? <Citas ficha={ficha} busy={busy} actions={actions} /> : null}
         {tab === 'comidas' ? <Comidas ficha={ficha} today={today} /> : null}
+        {tab === 'peso' ? (
+          <PesoTab
+            petName={pet.name}
+            weights={ficha.weights}
+            alert={ficha.weight_alert}
+            today={today}
+            busy={busy}
+            saving={saving}
+            formOpen={form === 'peso'}
+            formError={formError}
+            confirming={confirming}
+            onOpenForm={(open) => actions.openForm(open ? 'peso' : null)}
+            onSubmit={actions.submitWeight}
+            onAsk={actions.confirm}
+            onDelete={actions.deleteWeight}
+          />
+        ) : null}
+        {tab === 'gastos' ? (
+          <PetGastos
+            petName={pet.name}
+            petId={pet.id}
+            expenses={ficha.expenses}
+            totals={ficha.expense_totals}
+            today={today}
+            busy={busy}
+            saving={saving}
+            formOpen={form === 'gasto'}
+            formError={formError}
+            confirming={confirming}
+            onOpenForm={(open) => actions.openForm(open ? 'gasto' : null)}
+            onSubmit={actions.submitExpense}
+            onAsk={actions.confirm}
+            onDelete={actions.deleteExpense}
+          />
+        ) : null}
       </div>
 
       <div className="mas-foot">
@@ -314,6 +348,7 @@ export function MascotaFicha({ id, go }: { id: string; go: (href: string) => voi
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [costPrompt, setCostPrompt] = useState<CostPrompt | null>(null);
   const mounted = useRef(true);
   const reads = useRef(0);
   useEffect(() => {
@@ -362,7 +397,11 @@ export function MascotaFicha({ id, go }: { id: string; go: (href: string) => voi
   });
 
   const actions: FichaActions = {
-    tab: setTab,
+    tab: (next) => {
+      setTab(next);
+      setForm((f) => (f === 'peso' || f === 'gasto' ? null : f));
+      setFormError(null);
+    },
     openForm: (next) => {
       setForm(next);
       setFormError(null);
@@ -372,7 +411,28 @@ export function MascotaFicha({ id, go }: { id: string; go: (href: string) => voi
     submitMed: (input) => saveForm(() => api.createMascotaMed(input)),
     submitCare: (input) => saveForm(() => api.createMascotaCare(input)),
     submitAppt: (input) => saveForm(() => api.createMascotaAppt(input)),
-    apptStatus: (apptId, status) => void run(`appt:${apptId}`, () => api.updateMascotaAppt(apptId, { status })),
+    apptStatus: (apptId, status) => {
+      const appt = ficha?.appts.find((a) => a.id === apptId);
+      void run(`appt:${apptId}`, () => api.updateMascotaAppt(apptId, { status })).then((failed) => {
+        if (failed === null && status === 'hecha' && appt && mounted.current) {
+          setCostPrompt({ apptId, petId: appt.pet_id, petName: appt.pet_name, kind: appt.kind, phase: 'ask', amount: null });
+        }
+      });
+    },
+    submitWeight: (input) => saveForm(() => api.addMascotaWeight(id, input)),
+    deleteWeight: (weightId) => void run(`weight:${weightId}`, () => api.deleteMascotaWeight(weightId)),
+    submitExpense: (input) => saveForm(() => api.createMascotaExpense(input)),
+    deleteExpense: (expenseId) => void run(`expense:${expenseId}`, () => api.deleteMascotaExpense(expenseId)),
+    costSave: (amount) => {
+      const prompt = costPrompt;
+      if (!prompt) return;
+      void run('form', () => api.createMascotaExpense({
+        amount_crc: amount, category: apptExpenseCategory(prompt.kind), pet_id: prompt.petId, source: 'cita', source_id: prompt.apptId,
+      }), 'form').then((failed) => {
+        if (failed === null && mounted.current) setCostPrompt({ ...prompt, phase: 'saved', amount });
+      });
+    },
+    costSkip: () => setCostPrompt((p) => (p ? { ...p, phase: 'skipped' } : p)),
     confirm: setConfirming,
     stopMed: (medId) => void run(`stop:${medId}`, () => api.stopMascotaMed(medId)),
     deleteCare: (careId) => void run(`care:${careId}`, () => api.deleteMascotaCare(careId)),
@@ -405,6 +465,7 @@ export function MascotaFicha({ id, go }: { id: string; go: (href: string) => voi
       pending={pending}
       notice={notice}
       confirming={confirming}
+      costPrompt={costPrompt}
       today={localDay()}
       now={new Date()}
       actions={actions}

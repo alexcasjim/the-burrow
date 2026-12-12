@@ -12,8 +12,10 @@ import { exportMascotas, restoreMascotas } from './export.ts';
 import {
   clockOrEmpty, clockValue, dayOrNull, dayValue, enumValue, has, isBirthday, objectValue, textValue,
 } from './validate.ts';
+import { closeGroceryItem, startSupplySync, syncSupplyAlerts } from './sync.ts';
+import { monthOf } from './supplies.ts';
 import {
-  Who, activePets, apptOne, buildFicha, buildState, buildWidget, careOne, doseView, getPet, medRow, medRule, medView,
+  Who, activePets, buildMonth, expenseOne, getSupply, supplyOne, syncPetWeight, weightOne, weightView, apptOne, buildFicha, buildState, buildWidget, careOne, doseView, getPet, medRow, medRule, medView,
   mealView, petView, dosesDue, today, userIsWalker, walkView, houseDayOf,
 } from './view.ts';
 
@@ -21,6 +23,10 @@ const SPECIES: readonly Species[] = ['perro', 'gato', 'otro'];
 const CARE_KINDS = ['vacuna', 'desparasitacion_interna', 'desparasitacion_externa'] as const;
 const APPT_KINDS = ['vet', 'groomer', 'otro'] as const;
 const APPT_STATUS = ['pendiente', 'hecha', 'cancelada'] as const;
+const SUPPLY_CATEGORIES = ['comida', 'arena', 'medicamentos', 'accesorios', 'otro'] as const;
+const SUPPLY_MODES = ['consumible', 'periodico'] as const;
+const EXPENSE_CATEGORIES = ['vet', 'groomer', 'comida', 'arena', 'medicamentos', 'accesorios', 'otro'] as const;
+const EXPENSE_SOURCES = ['manual', 'cita', 'compra'] as const;
 const EVERY = ['diaria', 'semanal', 'mensual', 'unica'] as const;
 
 function personFor(ctx: Ctx): string {
@@ -139,11 +145,79 @@ export function mascotasHabits({ db, userId, day }: DailyHabitsCtx): ProvidedHab
     }));
 }
 
+function intIn(value: unknown, label: string, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw badRequest(`${label} debe ser un número entero entre ${min} y ${max}`);
+  }
+  return value;
+}
+
+type SupplyDb = ReturnType<typeof getSupply>;
+
+/** The supply fields a body carries (create: all, with defaults; patch: only those present). */
+function supplyFields(db: Ctx['db'], b: Record<string, unknown>, current: SupplyDb | null): Record<string, string | number | null> {
+  const partial = current !== null;
+  const out: Record<string, string | number | null> = {};
+  const take = (key: string) => !partial || has(b, key);
+  if (take('name')) out.name = textValue(b.name, 'name', { required: true });
+  if (take('category')) out.category = enumValue(b.category, SUPPLY_CATEGORIES, 'category');
+  if (take('mode')) out.mode = enumValue(b.mode, SUPPLY_MODES, 'mode');
+  if (take('unit_label')) out.unit_label = textValue(b.unit_label, 'unit_label', { max: 30 }) || 'unidad';
+  if (take('unit_days')) {
+    const v = b.unit_days;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > 3650) throw badRequest('unit_days debe ser un número mayor que 0 y hasta 3650');
+    out.unit_days = v;
+  }
+  if (take('units_closed')) out.units_closed = b.units_closed === undefined || b.units_closed === null ? 0 : intIn(b.units_closed, 'units_closed', 0, 1000);
+  if (take('opened_day')) out.opened_day = dayOrNull(b.opened_day, 'opened_day');
+  if (take('last_used_day')) out.last_used_day = dayOrNull(b.last_used_day, 'last_used_day');
+  if (take('warn_days')) out.warn_days = b.warn_days === undefined || b.warn_days === null ? 5 : intIn(b.warn_days, 'warn_days', 0, 60);
+  if (take('notes')) out.notes = textValue(b.notes, 'notes', { max: 500, multiline: true });
+  if (take('for_species') || take('for_pet_id')) {
+    const species = b.for_species === undefined || b.for_species === null || b.for_species === '' ? null : enumValue(b.for_species, SPECIES, 'for_species');
+    const petId = b.for_pet_id === undefined || b.for_pet_id === null || b.for_pet_id === '' ? null : b.for_pet_id;
+    if (species !== null && petId !== null) throw badRequest('un producto es para una especie o para una mascota, no ambas');
+    if (petId !== null) {
+      if (typeof petId !== 'string') throw badRequest('for_pet_id debe ser texto');
+      getPet(db, petId);
+    }
+    out.for_species = species;
+    out.for_pet_id = petId as string | null;
+  }
+  return out;
+}
+
+function expenseInput(ctx: Ctx, b: Record<string, unknown>, current: Record<string, unknown> | null) {
+  const partial = current !== null;
+  const out: Record<string, string | number | null> = {};
+  const take = (key: string) => !partial || has(b, key);
+  if (take('amount_crc')) out.amount_crc = intIn(b.amount_crc, 'amount_crc', 1, 100_000_000);
+  if (take('day')) out.day = dayParam(b.day);
+  if (take('category')) out.category = enumValue(b.category, EXPENSE_CATEGORIES, 'category');
+  if (take('pet_id')) {
+    const v = b.pet_id;
+    if (v === undefined || v === null || v === '') out.pet_id = null;
+    else if (typeof v === 'string') out.pet_id = getPet(ctx.db, v).id;
+    else throw badRequest('pet_id debe ser texto');
+  }
+  if (take('note')) out.note = textValue(b.note, 'note', { max: 200 });
+  if (!partial) {
+    out.source = b.source === undefined || b.source === null ? 'manual' : enumValue(b.source, EXPENSE_SOURCES, 'source');
+    out.source_id = b.source_id === undefined || b.source_id === null || b.source_id === '' ? null : textValue(b.source_id, 'source_id');
+  }
+  return out;
+}
+
+const supplyAudit = (ctx: Ctx) => (action: string, id: string, meta: Record<string, unknown>) => audit(ctx.db, ctx.actor, action, id, meta);
+
 export const mascotas: BurrowModule = {
   id: 'mascotas',
   title: 'Mascotas',
   nav: { label: 'Mascotas', glyph: 'paw', href: '/mascotas', order: 76 },
-  migrations: [{ name: 'mascotas/001_schema.sql', sql: readFileSync(join(import.meta.dir, 'schema.sql'), 'utf8') }],
+  migrations: [
+    { name: 'mascotas/001_schema.sql', sql: readFileSync(join(import.meta.dir, 'schema.sql'), 'utf8') },
+    { name: 'mascotas/002_fase2.sql', sql: readFileSync(join(import.meta.dir, '002_fase2.sql'), 'utf8') },
+  ],
   routes: [
     {
       method: 'GET', path: '/state', scope: 'mascotas:read',
@@ -471,8 +545,209 @@ export const mascotas: BurrowModule = {
         }).immediate();
       },
     },
+    {
+      method: 'POST', path: '/pets/:id/weights', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const pet = getPet(ctx.db, ctx.params.id!);
+        const b = await body(ctx);
+        const kg = b.kg;
+        if (typeof kg !== 'number' || !Number.isFinite(kg) || kg <= 0 || kg > 500) throw badRequest('kg debe ser un número entre 0 y 500');
+        const day = dayParam(b.day);
+        return ctx.db.transaction(() => {
+          const id = rid('wt');
+          ctx.db.query('INSERT INTO mascotas_weights (id, pet_id, day, kg, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(id, pet.id, day, kg, userId, now());
+          syncPetWeight(ctx.db, pet.id);
+          audit(ctx.db, ctx.actor, 'mascotas.weight.add', id, { user: userId, pet: pet.id, kg });
+          return weightView(new Who(ctx.db, userId), weightOne(ctx.db, id));
+        }).immediate();
+      },
+    },
+    {
+      method: 'POST', path: '/weights/:id/delete', scope: 'mascotas:write',
+      handler: (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        return ctx.db.transaction(() => {
+          const row = weightOne(ctx.db, ctx.params.id!);
+          ctx.db.query('DELETE FROM mascotas_weights WHERE id = ?').run(row.id);
+          syncPetWeight(ctx.db, row.pet_id);
+          audit(ctx.db, ctx.actor, 'mascotas.weight.delete', row.id, { user: userId, pet: row.pet_id });
+          return { ok: true };
+        }).immediate();
+      },
+    },
+    {
+      method: 'POST', path: '/supplies', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const f = supplyFields(ctx.db, await body(ctx), null);
+        const id = rid('sup');
+        ctx.db.transaction(() => {
+          const all = { id, ...f, grocery_item_id: null, created_by: userId, created_at: now() };
+          ctx.db.query(`INSERT INTO mascotas_supplies (${Object.keys(all).join(', ')}) VALUES (${Object.keys(all).map(() => '?').join(', ')})`)
+            .run(...(Object.values(all) as (string | number | null)[]));
+          audit(ctx.db, ctx.actor, 'mascotas.supply.add', id, { user: userId });
+        }).immediate();
+        syncSupplyAlerts(ctx.db, today(), supplyAudit(ctx));
+        return supplyOne(ctx.db, id);
+      },
+    },
+    {
+      method: 'PATCH', path: '/supplies/:id', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const current = getSupply(ctx.db, ctx.params.id!);
+        const f = supplyFields(ctx.db, await body(ctx), current);
+        ctx.db.transaction(() => {
+          const keys = Object.keys(f);
+          if (keys.length) {
+            ctx.db.query(`UPDATE mascotas_supplies SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+              .run(...(Object.values(f) as (string | number | null)[]), current.id);
+          }
+          audit(ctx.db, ctx.actor, 'mascotas.supply.edit', current.id, { user: userId, fields: keys });
+        }).immediate();
+        syncSupplyAlerts(ctx.db, today(), supplyAudit(ctx));
+        return supplyOne(ctx.db, current.id);
+      },
+    },
+    {
+      method: 'POST', path: '/supplies/:id/archive', scope: 'mascotas:write',
+      handler: (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        return ctx.db.transaction(() => {
+          const row = getSupply(ctx.db, ctx.params.id!);
+          ctx.db.query('UPDATE mascotas_supplies SET archived_at = ? WHERE id = ?').run(now(), row.id);
+          audit(ctx.db, ctx.actor, 'mascotas.supply.archive', row.id, { user: userId });
+          return { ok: true };
+        }).immediate();
+      },
+    },
+    {
+      method: 'POST', path: '/supplies/:id/open', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const row = getSupply(ctx.db, ctx.params.id!);
+        const day = dayParam((await body(ctx)).day);
+        if (row.mode !== 'consumible') throw badRequest('solo los productos consumibles se abren');
+        if (row.units_closed < 1) throw badRequest('No hay unidades cerradas');
+        ctx.db.transaction(() => {
+          ctx.db.query('UPDATE mascotas_supplies SET units_closed = units_closed - 1, opened_day = ? WHERE id = ?').run(day, row.id);
+          audit(ctx.db, ctx.actor, 'mascotas.supply.open', row.id, { user: userId, day });
+        }).immediate();
+        syncSupplyAlerts(ctx.db, today(), supplyAudit(ctx));
+        return supplyOne(ctx.db, row.id);
+      },
+    },
+    {
+      method: 'POST', path: '/supplies/:id/use', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const row = getSupply(ctx.db, ctx.params.id!);
+        const day = dayParam((await body(ctx)).day);
+        if (row.mode !== 'periodico') throw badRequest('solo los productos periódicos se usan por turnos');
+        ctx.db.transaction(() => {
+          ctx.db.query('UPDATE mascotas_supplies SET last_used_day = ?, units_closed = MAX(0, units_closed - 1) WHERE id = ?').run(day, row.id);
+          audit(ctx.db, ctx.actor, 'mascotas.supply.use', row.id, { user: userId, day });
+        }).immediate();
+        syncSupplyAlerts(ctx.db, today(), supplyAudit(ctx));
+        return supplyOne(ctx.db, row.id);
+      },
+    },
+    {
+      method: 'POST', path: '/supplies/:id/bought', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const row = getSupply(ctx.db, ctx.params.id!);
+        const b = await body(ctx);
+        const units = intIn(b.units, 'units', 1, 1000);
+        const price = b.price_crc === undefined || b.price_crc === null || b.price_crc === '' ? null : intIn(b.price_crc, 'price_crc', 1, 100_000_000);
+        const day = dayParam(b.day);
+        const expenseId = ctx.db.transaction(() => {
+          ctx.db.query('UPDATE mascotas_supplies SET units_closed = units_closed + ?, grocery_item_id = NULL WHERE id = ?').run(units, row.id);
+          closeGroceryItem(ctx.db, row.grocery_item_id, userId, supplyAudit(ctx));
+          audit(ctx.db, ctx.actor, 'mascotas.supply.bought', row.id, { user: userId, units, day });
+          if (price === null) return null;
+          const id = rid('exp');
+          ctx.db.query(
+            `INSERT INTO mascotas_expenses (id, day, amount_crc, category, pet_id, note, source, source_id, by_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'compra', ?, ?, ?)`,
+          ).run(id, day, price, row.category, row.for_pet_id, row.name, row.id, userId, now());
+          audit(ctx.db, ctx.actor, 'mascotas.expense.add', id, { user: userId, source: 'compra', amount_crc: price });
+          return id;
+        }).immediate();
+        syncSupplyAlerts(ctx.db, today(), supplyAudit(ctx));
+        return { supply: supplyOne(ctx.db, row.id), expense: expenseId ? expenseOne(ctx.db, new Who(ctx.db, userId), expenseId) : null };
+      },
+    },
+    {
+      method: 'GET', path: '/expenses', scope: 'mascotas:read',
+      handler: (ctx) => {
+        const raw = ctx.url.searchParams.get('month');
+        const month = raw === null || raw === '' ? monthOf(today()) : raw;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest('month debe ser AAAA-MM');
+        return buildMonth(ctx.db, personFor(ctx), month);
+      },
+    },
+    {
+      method: 'POST', path: '/expenses', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const f = expenseInput(ctx, await body(ctx), null);
+        return ctx.db.transaction(() => {
+          const id = rid('exp');
+          const all = { id, ...f, by_id: userId, created_at: now() };
+          ctx.db.query(`INSERT INTO mascotas_expenses (${Object.keys(all).join(', ')}) VALUES (${Object.keys(all).map(() => '?').join(', ')})`)
+            .run(...(Object.values(all) as (string | number | null)[]));
+          audit(ctx.db, ctx.actor, 'mascotas.expense.add', id, { user: userId, source: f.source, amount_crc: f.amount_crc });
+          return expenseOne(ctx.db, new Who(ctx.db, userId), id);
+        }).immediate();
+      },
+    },
+    {
+      method: 'PATCH', path: '/expenses/:id', scope: 'mascotas:write',
+      handler: async (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        const who = new Who(ctx.db, userId);
+        const current = expenseOne(ctx.db, who, ctx.params.id!);
+        const f = expenseInput(ctx, await body(ctx), current);
+        return ctx.db.transaction(() => {
+          const keys = Object.keys(f);
+          if (keys.length) {
+            ctx.db.query(`UPDATE mascotas_expenses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+              .run(...(Object.values(f) as (string | number | null)[]), current.id);
+          }
+          audit(ctx.db, ctx.actor, 'mascotas.expense.edit', current.id, { user: userId, fields: keys });
+          return expenseOne(ctx.db, who, current.id);
+        }).immediate();
+      },
+    },
+    {
+      method: 'POST', path: '/expenses/:id/delete', scope: 'mascotas:write',
+      handler: (ctx) => {
+        refusePatHouseToken(ctx);
+        const userId = personFor(ctx);
+        return ctx.db.transaction(() => {
+          const row = expenseOne(ctx.db, new Who(ctx.db, userId), ctx.params.id!);
+          ctx.db.query('DELETE FROM mascotas_expenses WHERE id = ?').run(row.id);
+          audit(ctx.db, ctx.actor, 'mascotas.expense.delete', row.id, { user: userId });
+          return { ok: true };
+        }).immediate();
+      },
+    },
   ],
   widget,
+  start: (db) => startSupplySync(db),
   dailyHabits: mascotasHabits,
   exportContent: exportMascotas,
   restore: restoreMascotas,

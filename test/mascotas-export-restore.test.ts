@@ -18,6 +18,9 @@ const QUERIES = {
   mascotas_doses: 'SELECT * FROM mascotas_doses ORDER BY med_id, day, time',
   mascotas_care: 'SELECT * FROM mascotas_care ORDER BY id',
   mascotas_appts: 'SELECT * FROM mascotas_appts ORDER BY id',
+  mascotas_weights: 'SELECT * FROM mascotas_weights ORDER BY id',
+  mascotas_supplies: 'SELECT * FROM mascotas_supplies ORDER BY id',
+  mascotas_expenses: 'SELECT * FROM mascotas_expenses ORDER BY id',
 } as const;
 
 let tmp: string;
@@ -38,7 +41,7 @@ describe('Mascotas export and restore', () => {
   test('one readable file per table, every row restored exactly', () => {
     const { live, exportDir, target } = liveExport('mascotas-roundtrip');
     expect(readdirSync(join(exportDir, 'mascotas')).sort()).toEqual([
-      'appts.md', 'care.md', 'doses.md', 'meal-skips.md', 'meals.md', 'meds.md', 'pets.md', 'walks.md',
+      'appts.md', 'care.md', 'doses.md', 'expenses.md', 'meal-skips.md', 'meals.md', 'meds.md', 'pets.md', 'supplies.md', 'walks.md', 'weights.md',
     ]);
     const pets = readFileSync(join(exportDir, 'mascotas', 'pets.md'), 'utf8');
     expect(pets).toContain('## Zz Firulais');
@@ -56,11 +59,11 @@ describe('Mascotas export and restore', () => {
     live.close();
   });
 
-  test('an empty module still exports its eight files and restores nothing', () => {
+  test('an empty module still exports its eleven files and restores nothing', () => {
     const live = openDb(join(tmp, `${rid('mascotas-empty')}.sqlite`), allMigrations());
     const exportDir = join(tmp, rid('mascotas-empty-dir'));
     writeExport(live, exportDir);
-    expect(readdirSync(join(exportDir, 'mascotas'))).toHaveLength(8);
+    expect(readdirSync(join(exportDir, 'mascotas'))).toHaveLength(11);
     live.close();
   });
 

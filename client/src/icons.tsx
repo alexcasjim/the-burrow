@@ -218,6 +218,14 @@ const PATHS = {
   syringe: <><path d="M16 3l5 5" /><path d="M18.5 5.5L9 15l-3 .5L5 18l-2 2 1 1 2-2 2.5-1 .5-3 9.5-9.5" /><path d="M12 12l2 2M9 15l1 1" /></>,
   scissors: <><circle cx="6" cy="6.5" r="2.5" /><circle cx="6" cy="17.5" r="2.5" /><path d="M8 8l12 9M8 16L20 7" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  /** Mascotas, fase 2: inventario, peso y gastos. */
+  box: <><path d="M3.5 7.5L12 4l8.5 3.5v9L12 20l-8.5-3.5z" /><path d="M3.5 7.5L12 11l8.5-3.5M12 11v9" /></>,
+  bag: <><path d="M6 8h12l1 12H5z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  chevl: <path d="M15 5l-7 7 7 7" />,
+  scale: <><path d="M5 20h14l-1.5-12h-11z" /><path d="M9 8a3 3 0 0 1 6 0" /><path d="M12 12l2-1.5" /></>,
+  wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14.5h2" /></>,
   // tracked issue: the urgent mark (always with the word "Urgent"), a tick for Prayed, a clock for the last day.
   flag: <><path d="M5 21V4" /><path d="M5 4.5h12l-2.5 4 2.5 4H5" /></>,
   check: <path d="M20 6L9 17l-5-5" />,

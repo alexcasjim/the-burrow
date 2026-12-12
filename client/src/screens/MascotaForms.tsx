@@ -14,7 +14,7 @@ import { APPT_KIND_LABEL, CARE_KIND_LABEL, EVERY_LABEL, SPECIES_LABEL, localDay 
 
 type PetChoice = { id: string; name: string };
 
-function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
+export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
     <label className={`mas-field${wide ? ' mas-field-wide' : ''}`}>
       <span>{label}{hint ? <small>{hint}</small> : null}</span>

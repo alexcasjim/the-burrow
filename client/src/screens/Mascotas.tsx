@@ -4,11 +4,13 @@ import {
   isRefusal,
   type MascotaApptInput,
   type MascotaApptStatus,
-  type MascotaMeal,
+  type MascotaExpenseInput,
+  type MascotaMonth,
   type MascotaPet,
   type MascotaPetInput,
   type MascotaSlot,
   type MascotaSpecies,
+  type MascotaSupplyInput,
   type MascotasState,
   type Person,
 } from '../api.ts';
@@ -16,24 +18,24 @@ import { Icon } from '../icons.tsx';
 import { kept } from '../kept.ts';
 import { placeNotice } from '../notice.ts';
 import {
-  SLOT_LABEL,
   SPECIES_LABEL,
   ageText,
   careBadge,
   formatDay,
-  formatTime,
-  mealButtonLabel,
   petEmoji,
   petsLede,
-  skippedLine,
   speciesLine,
   toggleId,
 } from '../mascotas-format.ts';
+import { apptExpenseCategory, formatCrc } from '../mascotas-numbers.ts';
 import { ApptForm, PetForm } from './MascotaForms.tsx';
-import { ApptRow, DoneTag, Empty, InnerLink, Row, errorMessage } from './MascotaParts.tsx';
+import { GastosSection, type CostPrompt } from './MascotaGastos.tsx';
+import { Inventario } from './MascotaInventario.tsx';
+import { Pendientes } from './MascotaPendientes.tsx';
+import { ApptRow, Empty, InnerLink, Row, errorMessage } from './MascotaParts.tsx';
 
 export type PickerState = { open: Record<string, boolean>; skips: Record<string, string[]> };
-export type FormKind = 'pet' | 'appt' | null;
+export type FormKind = 'pet' | 'appt' | 'supply' | 'expense' | null;
 
 export type MascotasActions = {
   walk: (petId: string, slot: MascotaSlot, undo: boolean) => void;
@@ -46,6 +48,19 @@ export type MascotasActions = {
   toggleSkip: (key: string, petId: string, initial: string[]) => void;
   submitPet: (input: MascotaPetInput) => void;
   submitAppt: (input: MascotaApptInput) => void;
+  submitSupply: (input: MascotaSupplyInput) => void;
+  buy: (id: string | null) => void;
+  supplyOpen: (id: string) => void;
+  supplyUse: (id: string) => void;
+  supplyBought: (id: string, input: { units: number; price_crc?: number }) => void;
+  archiveSupply: (id: string) => void;
+  /** null = the current month. */
+  setMonth: (month: string | null) => void;
+  submitExpense: (input: MascotaExpenseInput) => void;
+  deleteExpense: (id: string) => void;
+  confirm: (what: string | null) => void;
+  costSave: (amount: number) => void;
+  costSkip: () => void;
   go: (href: string) => void;
 };
 
@@ -56,140 +71,15 @@ export type MascotasViewProps = {
   form: FormKind;
   formError: string | null;
   picker: PickerState;
+  /** The month of gastos on show (null while it loads), and why it could not be read. */
+  month: MascotaMonth | null;
+  monthError: string | null;
+  /** The product whose "Compré" form is open. */
+  buying: string | null;
+  confirming: string | null;
+  costPrompt: CostPrompt | null;
   actions: MascotasActions;
 };
-
-const mealKey = (meal: Pick<MascotaMeal, 'species' | 'slot'>) => `meal:${meal.species}:${meal.slot}`;
-
-function Pendientes({ state, pending, picker, actions }: Pick<MascotasViewProps, 'state' | 'pending' | 'picker' | 'actions'>) {
-  const busy = pending !== null;
-  const { walks, meals, doses, pets } = state;
-  if (pets.length === 0) {
-    return (
-      <Empty icon="paw">
-        Todavía no hay mascotas en The Burrow. Cuando agreguen a la primera, aquí van a ver los paseos, las comidas y las medicinas del día.
-      </Empty>
-    );
-  }
-  if (walks.length + meals.length + doses.length === 0) {
-    return <Empty icon="check">Hoy no hay paseos, comidas ni medicinas por anotar.</Empty>;
-  }
-  return (
-    <div className="mas-sheet">
-      {walks.length > 0 ? (
-        <>
-          <div className="mas-sub"><Icon name="leash" className="mas-ico" /> Paseos</div>
-          {walks.map((walk) => (
-            <Row
-              key={`${walk.pet_id}:${walk.slot}`}
-              icon="leash"
-              done={walk.done !== null}
-              title={`Paseo de ${walk.pet_name} · ${SLOT_LABEL[walk.slot]}`}
-              meta={walk.done ? 'Hecho' : `Pendiente${walk.walker_name ? ` · asignado a ${walk.walker_name}` : ''}`}
-              aside={walk.done ? (
-                <span className="mas-aside-group">
-                  <DoneTag done={walk.done} />
-                  <button className="mas-link" type="button" disabled={busy} onClick={() => actions.walk(walk.pet_id, walk.slot, true)}>Deshacer</button>
-                </span>
-              ) : (
-                <button className="mas-btn" type="button" disabled={busy} onClick={() => actions.walk(walk.pet_id, walk.slot, false)}>Ya lo saqué</button>
-              )}
-            />
-          ))}
-        </>
-      ) : null}
-      {meals.length > 0 ? (
-        <>
-          <div className="mas-sub"><Icon name="bowl" className="mas-ico" /> Comidas</div>
-          {meals.map((meal) => {
-            const key = mealKey(meal);
-            const initial = meal.skipped.map((s) => s.id);
-            const marked = picker.skips[key] ?? initial;
-            const open = picker.open[key] === true;
-            const many = meal.pets.length > 1;
-            const names = (meal.done ? meal.skipped.map((s) => s.name) : marked.map((id) => meal.pets.find((p) => p.id === id)?.name ?? '')).filter(Boolean);
-            const changed = marked.length !== initial.length || marked.some((id) => !initial.includes(id));
-            return (
-              <Row
-                key={key}
-                icon="bowl"
-                done={meal.done !== null}
-                title={`${meal.label} · ${SLOT_LABEL[meal.slot]}`}
-                meta={meal.done ? undefined : 'Pendiente'}
-                note={meal.done && names.length > 0 ? skippedLine(names) : undefined}
-                aside={meal.done ? (
-                  <span className="mas-aside-group">
-                    <DoneTag done={meal.done} />
-                    <button className="mas-link" type="button" disabled={busy} onClick={() => actions.mealUndo(meal.species, meal.slot)}>Deshacer</button>
-                  </span>
-                ) : (
-                  <button className="mas-btn" type="button" disabled={busy} onClick={() => actions.meal(meal.species, meal.slot, many ? marked : [])}>
-                    {mealButtonLabel(meal.pets.length, many ? marked.length : 0)}
-                  </button>
-                )}
-                extra={many ? (
-                  <>
-                    <div className="mas-picker-toggle">
-                      <button className="mas-link" type="button" aria-expanded={open} aria-controls={`${key}:picker`} onClick={() => actions.togglePicker(key, initial)}>
-                        {open ? 'Ocultar' : meal.done ? 'Cambiar quién no comió' : '¿Alguien no comió?'}
-                      </button>
-                    </div>
-                    {open ? (
-                      <div className="mas-picker" id={`${key}:picker`}>
-                        <p>¿Quién no comió? Toca a cada uno; se anota en su ficha.</p>
-                        <div className="mas-chips">
-                          {meal.pets.map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              className="mas-chip"
-                              aria-pressed={marked.includes(p.id)}
-                              disabled={busy}
-                              onClick={() => actions.toggleSkip(key, p.id, initial)}
-                            >
-                              {p.emoji ? `${p.emoji} ` : ''}{p.name}
-                            </button>
-                          ))}
-                        </div>
-                        {meal.done ? (
-                          <button className="mas-btn mas-sm mas-save" type="button" disabled={busy || !changed} onClick={() => actions.meal(meal.species, meal.slot, marked)}>
-                            Guardar
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-              />
-            );
-          })}
-        </>
-      ) : null}
-      {doses.length > 0 ? (
-        <>
-          <div className="mas-sub"><Icon name="pill" className="mas-ico" /> Medicamentos de hoy</div>
-          {doses.map((dose) => (
-            <Row
-              key={`${dose.med_id}:${dose.time}`}
-              icon="pill"
-              done={dose.done !== null}
-              title={`${dose.pet_name} — ${[dose.name, dose.dose].filter(Boolean).join(' ')}${dose.time ? ` · ${formatTime(dose.time)}` : ''}`}
-              meta={dose.done ? 'Dado' : 'Pendiente'}
-              aside={dose.done ? (
-                <span className="mas-aside-group">
-                  <DoneTag done={dose.done} />
-                  <button className="mas-link" type="button" disabled={busy} onClick={() => actions.dose(dose.med_id, dose.time, true)}>Deshacer</button>
-                </span>
-              ) : (
-                <button className="mas-btn" type="button" disabled={busy} onClick={() => actions.dose(dose.med_id, dose.time, false)}>Dado</button>
-              )}
-            />
-          ))}
-        </>
-      ) : null}
-    </div>
-  );
-}
 
 function PetCard({ pet, today, go }: { pet: MascotaPet; today: string; go: (href: string) => void }) {
   const age = ageText(pet.birthday, today);
@@ -212,7 +102,7 @@ function PetCard({ pet, today, go }: { pet: MascotaPet; today: string; go: (href
   );
 }
 
-export function MascotasView({ state, pending, notice, form, formError, picker, actions }: MascotasViewProps) {
+export function MascotasView({ state, pending, notice, form, formError, picker, month, monthError, buying, confirming, costPrompt, actions }: MascotasViewProps) {
   const busy = pending !== null;
   const saving = pending === 'form';
   const hasPets = state.pets.length > 0;
@@ -310,6 +200,58 @@ export function MascotasView({ state, pending, notice, form, formError, picker, 
           )}
         </section>
       </div>
+
+      <section className="mas-region" aria-labelledby="mas-inventario">
+        <div className="mas-region-head">
+          <h2 className="mas-region-title" id="mas-inventario">Inventario</h2>
+          <button className="mas-btn mas-onbg mas-sm" type="button" disabled={busy} onClick={() => actions.openForm('supply')}>
+            <Icon name="plus" className="mas-ico" /> Producto
+          </button>
+        </div>
+        <Inventario
+          supplies={state.supplies}
+          pets={state.pets.map((p) => ({ id: p.id, name: p.name }))}
+          today={state.day}
+          busy={busy}
+          saving={saving}
+          formOpen={form === 'supply'}
+          buying={buying}
+          formError={formError}
+          confirming={confirming}
+          onOpenForm={(open) => actions.openForm(open ? 'supply' : null)}
+          onBuy={actions.buy}
+          onSubmit={actions.submitSupply}
+          onOpenUnit={actions.supplyOpen}
+          onUse={actions.supplyUse}
+          onBought={actions.supplyBought}
+          onAsk={actions.confirm}
+          onArchive={actions.archiveSupply}
+        />
+      </section>
+
+      <section className="mas-region" aria-labelledby="mas-gastos">
+        <h2 className="mas-region-title" id="mas-gastos">Gastos</h2>
+        <GastosSection
+          month={month}
+          monthError={monthError}
+          currentMonth={state.day.slice(0, 7)}
+          today={state.day}
+          pets={state.pets}
+          busy={busy}
+          saving={saving}
+          formOpen={form === 'expense'}
+          formError={formError}
+          confirming={confirming}
+          costPrompt={costPrompt}
+          onMonth={actions.setMonth}
+          onOpenForm={(open) => actions.openForm(open ? 'expense' : null)}
+          onSubmit={actions.submitExpense}
+          onAsk={actions.confirm}
+          onDelete={actions.deleteExpense}
+          onCostSave={actions.costSave}
+          onCostSkip={actions.costSkip}
+        />
+      </section>
     </main>
   );
 }
@@ -338,16 +280,38 @@ export function Mascotas({ me: _me, go }: { me: Person; go: (href: string) => vo
   const [form, setForm] = useState<FormKind>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [picker, setPicker] = useState<PickerState>({ open: {}, skips: {} });
+  const [month, setMonthData] = useState<MascotaMonth | null>(null);
+  const [monthError, setMonthError] = useState<string | null>(null);
+  const [buying, setBuying] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [costPrompt, setCostPrompt] = useState<CostPrompt | null>(null);
   const mounted = useRef(true);
   const reads = useRef(0);
+  const monthWanted = useRef<string | null>(null);
+  const monthReads = useRef(0);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
 
+  /** Reads the month of gastos on show (null = this month). Newest read wins. */
+  async function readMonth(): Promise<void> {
+    const n = ++monthReads.current;
+    try {
+      const next = await api.mascotaExpenses(monthWanted.current ?? undefined);
+      if (!mounted.current || n !== monthReads.current) return;
+      setMonthData(next);
+      setMonthError(null);
+    } catch (error) {
+      if (!mounted.current || n !== monthReads.current) return;
+      setMonthError(errorMessage(error));
+    }
+  }
+
   /** Reads the page. The newest read wins, so an old answer never lands over a newer one. */
   async function read(): Promise<boolean> {
     const n = ++reads.current;
+    void readMonth();
     try {
       const next = await api.mascotasState();
       if (!mounted.current || n !== reads.current) return true;
@@ -371,6 +335,7 @@ export function Mascotas({ me: _me, go }: { me: Person; go: (href: string) => vo
     setPending(key);
     setNotice(null);
     setFormError(null);
+    setConfirming(null);
     try {
       await action();
     } catch (error) {
@@ -394,8 +359,15 @@ export function Mascotas({ me: _me, go }: { me: Person; go: (href: string) => vo
     }),
     mealUndo: (species, slot) => void run(`meal:${species}:${slot}`, () => api.mascotaMealUndo(species, slot, day)),
     dose: (medId, time, undo) => void run(`dose:${medId}:${time}`, () => (undo ? api.mascotaDoseUndo(medId, time, day) : api.mascotaDose(medId, time, day))),
-    apptStatus: (id, status) => void run(`appt:${id}`, () => api.updateMascotaAppt(id, { status })),
-    openForm: (next) => { setForm(next); setFormError(null); },
+    apptStatus: (id, status) => {
+      const appt = state?.appts.find((a) => a.id === id);
+      void run(`appt:${id}`, () => api.updateMascotaAppt(id, { status })).then((failed) => {
+        if (failed === null && status === 'hecha' && appt && mounted.current) {
+          setCostPrompt({ apptId: id, petId: appt.pet_id, petName: appt.pet_name, kind: appt.kind, phase: 'ask', amount: null });
+        }
+      });
+    },
+    openForm: (next) => { setForm(next); setFormError(null); setBuying(null); },
     togglePicker: (key, initial) => setPicker((p) => ({ open: { ...p.open, [key]: !p.open[key] }, skips: { ...p.skips, [key]: p.skips[key] ?? initial } })),
     toggleSkip: (key, petId, initial) => setPicker((p) => ({ ...p, skips: { ...p.skips, [key]: toggleId(p.skips[key] ?? initial, petId) } })),
     submitPet: (input) => void run('form', () => api.createMascota(input), 'form').then((failed) => {
@@ -404,11 +376,57 @@ export function Mascotas({ me: _me, go }: { me: Person; go: (href: string) => vo
     submitAppt: (input) => void run('form', () => api.createMascotaAppt(input), 'form').then((failed) => {
       if (failed === null) setForm(null);
     }),
+    submitSupply: (input) => void run('form', () => api.createMascotaSupply(input), 'form').then((failed) => {
+      if (failed === null && mounted.current) setForm(null);
+    }),
+    buy: (id) => { setBuying(id); setFormError(null); setForm(null); },
+    supplyOpen: (id) => void run(`supply:${id}`, () => api.openMascotaSupply(id, day)),
+    supplyUse: (id) => void run(`supply:${id}`, () => api.useMascotaSupply(id, day)),
+    supplyBought: (id, input) => void run('form', async () => {
+      const result = await api.boughtMascotaSupply(id, { ...input, day });
+      if (mounted.current) {
+        setNotice(result.expense ? `Compra anotada. Gasto de ${formatCrc(result.expense.amount_crc)} guardado.` : 'Compra anotada.');
+      }
+    }, 'form').then((failed) => {
+      if (failed === null && mounted.current) setBuying(null);
+    }),
+    archiveSupply: (id) => void run(`supply:${id}`, () => api.archiveMascotaSupply(id)),
+    setMonth: (next) => { monthWanted.current = next; void readMonth(); },
+    submitExpense: (input) => void run('form', () => api.createMascotaExpense(input), 'form').then((failed) => {
+      if (failed === null && mounted.current) setForm(null);
+    }),
+    deleteExpense: (id) => void run(`expense:${id}`, () => api.deleteMascotaExpense(id)),
+    confirm: setConfirming,
+    costSave: (amount) => {
+      const prompt = costPrompt;
+      if (!prompt) return;
+      void run('form', () => api.createMascotaExpense({
+        amount_crc: amount, category: apptExpenseCategory(prompt.kind), pet_id: prompt.petId, source: 'cita', source_id: prompt.apptId,
+      }), 'form').then((failed) => {
+        if (failed === null && mounted.current) setCostPrompt({ ...prompt, phase: 'saved', amount });
+      });
+    },
+    costSkip: () => setCostPrompt((p) => (p ? { ...p, phase: 'skipped' } : p)),
     go,
   };
 
   if (!state) {
     return <MascotasUnavailable loaded={loaded} notice={notice} onRetry={() => { setLoaded(false); setNotice(null); void read(); }} />;
   }
-  return <MascotasView state={state} pending={pending} notice={notice} form={form} formError={formError} picker={picker} actions={actions} />;
+  return (
+    <MascotasView
+      state={state}
+      pending={pending}
+      notice={notice}
+      form={form}
+      formError={formError}
+      picker={picker}
+      month={month}
+      monthError={monthError}
+      buying={buying}
+      confirming={confirming}
+      costPrompt={costPrompt}
+      actions={actions}
+    />
+  );
 }

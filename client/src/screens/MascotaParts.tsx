@@ -89,6 +89,25 @@ export function ApptRow({
   );
 }
 
+/** A destructive button that asks once more, in words, before it acts. */
+export function Confirm({
+  id, confirming, busy, label, question, onConfirm, onAsk,
+}: {
+  id: string; confirming: string | null; busy: boolean; label: string; question: string;
+  onConfirm: () => void; onAsk: (what: string | null) => void;
+}) {
+  if (confirming !== id) {
+    return <button className="mas-btn mas-ghost mas-sm" type="button" disabled={busy} onClick={() => onAsk(id)}>{label}</button>;
+  }
+  return (
+    <span className="mas-confirm" role="group" aria-label={question}>
+      <span className="mas-m">{question}</span>
+      <button className="mas-btn mas-sm" type="button" disabled={busy} onClick={onConfirm}>Sí, {label.toLowerCase()}</button>
+      <button className="mas-btn mas-ghost mas-sm" type="button" disabled={busy} onClick={() => onAsk(null)}>No</button>
+    </span>
+  );
+}
+
 /** The answer a failed save gives, in plain words. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'Mascotas no respondió. Intenta de nuevo.';

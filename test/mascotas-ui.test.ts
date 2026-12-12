@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { MascotaFichaData, MascotaPet, MascotasState, MascotasWidget } from '../client/src/api.ts';
+import type { MascotaExpense, MascotaFichaData, MascotaMonth, MascotaPet, MascotaSupply, MascotasState, MascotasWidget } from '../client/src/api.ts';
 import { mascotasHomeMeta } from '../client/src/home-plan.ts';
 import {
   ageText, careBadge, daysBetween, distanceWords, formatAt, formatDay, formatLongDay, formatTime, formatWhen,
   mealButtonLabel, medSchedule, parseDay, pendingCount, skippedLine, toggleId,
 } from '../client/src/mascotas-format.ts';
+import {
+  chartModel, formatCrc, formatKg, lowSupplyWords, monthLabel, parseCrc, parseKg, pluralUnit, shiftMonth, supplyFine, supplyStateText, weightChange,
+} from '../client/src/mascotas-numbers.ts';
 import { FichaView, type FichaActions } from '../client/src/screens/MascotaFicha.tsx';
 import { MascotasView, type MascotasActions } from '../client/src/screens/Mascotas.tsx';
 
@@ -48,8 +51,29 @@ const STATE: MascotasState = {
     { id: 'c_b', pet_id: 'pet_a', pet_name: 'Firulais', kind: 'vacuna', name: 'Antirrábica', given_day: '2025-12-18', next_day: '2026-12-18', place: '', notes: '', state: 'soon' },
   ],
   people: [{ id: 'usr_a', name: 'Alex' }],
+  supplies: [],
 };
 const EMPTY: MascotasState = { ...STATE, pets: [], walks: [], meals: [], doses: [], appts: [], care: [] };
+
+const supply = (over: Partial<MascotaSupply>): MascotaSupply => ({
+  id: 'sup_a', name: 'Croquetas gato 10 kg', for_species: 'gato', for_pet_id: null, for_label: 'Gatos', category: 'comida', mode: 'consumible',
+  unit_label: 'bolsa', unit_days: 17, units_closed: 0, opened_day: '2026-11-28', last_used_day: null, next_use_day: null, warn_days: 5,
+  days_left: 4, state: 'poco', percent: 13, in_grocery: true, notes: '', ...over,
+});
+const SUPPLIES: MascotaSupply[] = [
+  supply({}),
+  supply({ id: 'sup_b', name: 'Pipeta Firulais', for_species: null, for_pet_id: 'pet_a', for_label: 'Firulais', category: 'medicamentos', mode: 'periodico', unit_label: 'pipeta', unit_days: 30, units_closed: 2, opened_day: null, last_used_day: '2026-11-28', next_use_day: '2026-12-28', days_left: 77, state: 'ok', percent: 100, in_grocery: false }),
+  supply({ id: 'sup_c', name: 'Arena 12 kg', for_species: null, for_label: 'Casa', category: 'arena', days_left: 0, state: 'agotado', percent: 0, opened_day: null, in_grocery: false }),
+];
+const expense = (over: Partial<MascotaExpense>): MascotaExpense => ({
+  id: 'ex_a', day: '2026-12-02', amount_crc: 18000, category: 'vet', pet_id: 'pet_a', pet_name: 'Firulais', note: 'Consulta', source: 'manual', source_id: null, by_name: 'Alex', ...over,
+});
+const MONTH: MascotaMonth = {
+  month: '2026-12', total: 47500, prev_month: '2026-11', prev_total: 112000, delta_pct: -57.6,
+  by_category: [{ category: 'vet', total: 28000 }, { category: 'comida', total: 19500 }],
+  by_pet: [{ pet_id: 'pet_a', name: 'Firulais', total: 28000 }, { pet_id: null, name: 'De la casa', total: 19500 }],
+  items: [expense({}), expense({ id: 'ex_b', day: '2026-12-05', amount_crc: 19500, category: 'comida', pet_id: null, pet_name: null, note: 'Croquetas' })],
+};
 
 const ACTIONS = new Proxy({}, { get: () => NOOP }) as MascotasActions;
 const FICHA_ACTIONS = new Proxy({}, { get: () => NOOP }) as FichaActions;
@@ -57,7 +81,8 @@ const PICKER = { open: {}, skips: {} };
 
 function portal(state: MascotasState, extra: Partial<Parameters<typeof MascotasView>[0]> = {}): string {
   return renderToStaticMarkup(createElement(MascotasView, {
-    state, pending: null, notice: null, form: null, formError: null, picker: PICKER, actions: ACTIONS, ...extra,
+    state, pending: null, notice: null, form: null, formError: null, picker: PICKER, month: MONTH, monthError: null, buying: null,
+    confirming: null, costPrompt: null, actions: ACTIONS, ...extra,
   }));
 }
 
@@ -180,11 +205,19 @@ const FICHA: MascotaFichaData = {
   appts: [{ id: 'ap_b', pet_id: 'pet_b', pet_name: 'Michi', kind: 'groomer', day: '2026-12-21', time: '', place: '', reason: 'baño y corte', status: 'pendiente', notes: '', in_google: false }],
   meals: [{ day: '2026-12-11', slot: 'manana', done: true, skipped: true }, { day: '2026-12-10', slot: 'noche', done: true, skipped: false }, { day: '2026-12-09', slot: 'noche', done: false, skipped: false }],
   events: [{ at: new Date(2026, 11, 11, 7, 5).toISOString(), day: '2026-12-11', kind: 'meal_skip', text: 'No comió · mañana', by_name: 'Nati' }],
+  weights: [
+    { id: 'w1', pet_id: 'pet_b', day: '2026-10-08', kg: 5.5, by_name: 'Alex' },
+    { id: 'w2', pet_id: 'pet_b', day: '2026-11-05', kg: 5.5, by_name: 'Nati' },
+    { id: 'w3', pet_id: 'pet_b', day: '2026-12-03', kg: 4.8, by_name: 'Alex' },
+  ],
+  weight_alert: 'Bajó 13 % desde la pesada anterior (5,5 → 4,8 kg) — considera consultarlo con el vet',
+  expenses: [expense({ pet_id: 'pet_b', pet_name: 'Michi' })],
+  expense_totals: { month: 18000, year: 55000 },
 };
 
 function ficha(over: Partial<Parameters<typeof FichaView>[0]> = {}, data: MascotaFichaData = FICHA): string {
   return renderToStaticMarkup(createElement(FichaView, {
-    ficha: data, people: [], tab: 'resumen', form: null, formError: null, pending: null, notice: null, confirming: null,
+    ficha: data, people: [], tab: 'resumen', form: null, formError: null, pending: null, notice: null, confirming: null, costPrompt: null,
     today: '2026-12-11', now: new Date(2026, 11, 11, 15, 0), actions: FICHA_ACTIONS, ...over,
   }));
 }
@@ -195,7 +228,7 @@ describe('the ficha', () => {
     for (const text of ['Michi', 'Gato', 'Editar ficha', 'Medicamento', 'Vacuna', 'Cita', 'Resumen', 'Vacunas y desparasitación', 'Comidas', 'No comió 2 de las últimas 6 comidas', 'Últimos eventos', 'No comió · mañana', 'Hoy, 7:05 a. m. · por Nati', 'Archivar']) {
       expect(html, text).toContain(text);
     }
-    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tab"/g)).toHaveLength(7);
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('href="/mascotas"');
     expect(html).not.toContain('Chip');
@@ -222,13 +255,15 @@ describe('the ficha', () => {
   });
   test('empty states per tab, and the quiet pet has no banner', () => {
     const calm = { ...MICHI, alert: null };
-    const bare: MascotaFichaData = { pet: calm, meds: [], care: [], appts: [], meals: [], events: [] };
+    const bare: MascotaFichaData = { pet: calm, meds: [], care: [], appts: [], meals: [], events: [], weights: [], weight_alert: null, expenses: [], expense_totals: { month: 0, year: 0 } };
     expect(ficha({}, bare)).toContain('Todavía no hay nada registrado para Michi');
     expect(ficha({}, bare)).not.toContain('mas-banner');
     expect(ficha({ tab: 'meds' }, bare)).toContain('Michi no tiene medicamentos activos');
     expect(ficha({ tab: 'vacunas' }, bare)).toContain('Aún no hay vacunas ni desparasitaciones');
     expect(ficha({ tab: 'citas' }, bare)).toContain('Sin citas todavía');
     expect(ficha({ tab: 'comidas' }, bare)).toContain('el historial de Michi aparece aquí');
+    expect(ficha({ tab: 'peso' }, bare)).toContain('Sin pesadas todavía. Registren la primera para ver cómo va Michi mes a mes.');
+    expect(ficha({ tab: 'gastos' }, bare)).toContain('Sin gastos todavía');
   });
   test('each header button opens its form', () => {
     expect(ficha({ form: 'med' })).toContain('Agregar medicamento');
@@ -240,7 +275,7 @@ describe('the ficha', () => {
 });
 
 describe('the home card and the wiring', () => {
-  const widget = (over: Partial<MascotasWidget>): MascotasWidget => ({ pending: [], pending_count: 0, next_appt: null, ...over });
+  const widget = (over: Partial<MascotasWidget>): MascotasWidget => ({ pending: [], pending_count: 0, next_appt: null, low_supplies: [], ...over });
   test('the line speaks only when there is something', () => {
     const now = new Date(2026, 11, 11, 9, 0);
     expect(mascotasHomeMeta(widget({}), now)).toBeNull();
@@ -248,6 +283,13 @@ describe('the home card and the wiring', () => {
     expect(mascotasHomeMeta(widget({ pending_count: 1, pending: [] }), now)).toBe('1 pendiente');
     expect(mascotasHomeMeta(widget({ next_appt: { pet_name: 'Firulais', kind: 'vet', day: '2026-12-18', time: '10:00' } }), now)).toBe('Próxima cita: Firulais, vet, en 7 días');
     expect(mascotasHomeMeta(widget({ next_appt: { pet_name: 'Firulais', kind: 'vet', day: '2026-12-19', time: '' } }), now)).toBeNull();
+  });
+  test('low supplies get their own words, and show the card by themselves', () => {
+    const now = new Date(2026, 11, 11, 9, 0);
+    const low = [{ name: 'croquetas de gato', days_left: 2, in_grocery: true }, { name: 'arena', days_left: 0, in_grocery: false }];
+    expect(mascotasHomeMeta(widget({ low_supplies: low }), now)).toBe('Se está acabando: croquetas de gato (2 días), arena (agotado)');
+    expect(mascotasHomeMeta(widget({ pending_count: 1, low_supplies: [low[0]!] }), now)).toBe('1 pendiente · Se está acabando: croquetas de gato (2 días)');
+    expect(lowSupplyWords({ name: 'arena', days_left: 1 })).toBe('arena (1 día)');
   });
   test('App routes /mascotas and /mascotas/<id> for non-guests and imports the stylesheet', () => {
     const app = source('client/src/App.tsx');
@@ -264,5 +306,106 @@ describe('the home card and the wiring', () => {
       expect(block, rule).toMatch(/min-height:\s*var\(--tap-target\)/);
     }
     expect(css).toContain('@media (max-width: 600px)');
+  });
+});
+
+describe('money, kilos and the chart', () => {
+  test('colones and kilos in Costa Rican style', () => {
+    expect(formatCrc(12500)).toBe('₡12\u202f500');
+    expect(formatCrc(900)).toBe('₡900');
+    expect(formatKg(4.8)).toBe('4,8 kg');
+    expect(formatKg(5)).toBe('5,0 kg');
+    expect(parseCrc('₡ 12 500')).toBe(12500);
+    expect(parseCrc('0')).toBeNull();
+    expect(parseCrc('')).toBeNull();
+    expect(parseKg('4,8')).toBe(4.8);
+    expect(parseKg('0')).toBeNull();
+    expect(parseKg('abc')).toBeNull();
+    expect(weightChange(5.5, 4.8).text).toBe('−0,7 kg (−13\u00a0%)');
+    expect(monthLabel('2026-12')).toBe('Diciembre 2026');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(pluralUnit('bolsa', 2)).toBe('bolsas');
+    expect(pluralUnit('unidad', 2)).toBe('unidades');
+  });
+  test('supply words are never only a colour', () => {
+    expect(supplyStateText({ state: 'ok', days_left: 12 })).toBe('Bien · 12 días');
+    expect(supplyStateText({ state: 'poco', days_left: 1 })).toBe('Poco · 1 día');
+    expect(supplyStateText({ state: 'agotado', days_left: 0 })).toBe('Agotado');
+    expect(supplyFine(SUPPLIES[0]!, '2026-12-11', (d) => d)).toBe('Abierta hace 13 de ≈17 días');
+    expect(supplyFine(SUPPLIES[1]!, '2026-12-11', (d) => d)).toContain('Se usa 1 cada 30 días · última: 2026-11-28');
+  });
+  test('every value label sits in clear space, inside the picture', () => {
+    const weights = [5.3, 5.4, 5.4, 5.5, 5.6, 5.6, 5.5, 5.5, 5.4, 5.5, 5.5, 4.8].map((kg, i) => ({ id: `w${i}`, day: `2026-${String(i + 1).padStart(2, '0')}-08`, kg }));
+    for (const width of [340, 720]) {
+      const model = chartModel(weights, width)!;
+      expect(model.points).toHaveLength(12);
+      expect(model.points.at(-1)!.label?.text).toBe('4,8');
+      for (const p of model.points) {
+        if (!p.label) continue;
+        expect(p.label.x).toBeGreaterThan(0);
+        expect(p.label.x).toBeLessThan(model.width);
+        expect(p.label.y).toBeGreaterThan(0);
+        expect(p.label.y).toBeLessThan(model.height);
+      }
+    }
+    expect(chartModel([], 600)).toBeNull();
+  });
+});
+
+describe('the phase 2 surfaces', () => {
+  test('inventario: rows, bars, state words, the grocery tag and the buttons', () => {
+    const html = portal({ ...STATE, supplies: SUPPLIES });
+    for (const text of ['Inventario', 'Croquetas gato 10 kg', 'para: Gatos · 0 bolsas en casa + 1 abierta', 'Poco · 4 días', 'Bien · 77 días', 'Agotado', 'En la lista de compras', 'Abrí una nueva', 'Usé una', 'Compré', 'Sin unidades cerradas en casa', 'Abierta hace 13 de ≈17 días', 'Cómo se lee:', 'Producto']) {
+      expect(html, text).toContain(text);
+    }
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('role="img" aria-label="Poco · 4 días"');
+    expect(portal({ ...STATE, supplies: [] })).toContain('Agrega tu primer producto para saber cuándo comprar.');
+  });
+  test('inventario forms', () => {
+    expect(portal({ ...STATE, supplies: SUPPLIES }, { buying: 'sup_a' })).toContain('Compré · Croquetas gato 10 kg');
+    expect(portal({ ...STATE, supplies: SUPPLIES }, { buying: 'sup_a' })).toContain('Precio total (opcional, ₡)');
+    const form = portal(STATE, { form: 'supply' });
+    for (const text of ['Nuevo producto', 'Cómo se gasta', 'Días que dura una unidad', 'Avisar cuando queden (días)']) expect(form, text).toContain(text);
+  });
+  test('gastos: month, total, comparison, bars, list and the cost prompt', () => {
+    const html = portal(STATE);
+    for (const text of ['Gastos', 'Diciembre 2026', '₡47\u202f500', 'vs noviembre: ₡112\u202f000 (−58\u00a0%)', 'Por categoría', 'Por mascota', 'De la casa', 'Gastos de diciembre', 'Consulta', 'Mes siguiente (este es el mes actual)']) {
+      expect(html, text).toContain(text);
+    }
+    expect(portal(STATE, { month: { ...MONTH, items: [], by_category: [], by_pet: [], total: 0 } })).toContain('Sin gastos este mes');
+    expect(portal(STATE, { month: { ...MONTH, prev_total: 0, delta_pct: null } })).toContain('Sin datos de noviembre para comparar');
+    expect(portal(STATE, { month: null })).toContain('Buscando los gastos');
+    expect(portal(STATE, { form: 'expense' })).toContain('Nuevo gasto');
+    const prompt = portal(STATE, { costPrompt: { apptId: 'ap_a', petId: 'pet_a', petName: 'Firulais', kind: 'vet', phase: 'ask', amount: null } });
+    expect(prompt).toContain('Cita hecha · Vet — Firulais.');
+    expect(prompt).toContain('¿Cuánto costó?');
+    expect(prompt).toContain('Ahora no');
+    expect(portal(STATE, { costPrompt: { apptId: 'ap_a', petId: 'pet_a', petName: 'Firulais', kind: 'vet', phase: 'saved', amount: 12500 } })).toContain('Gasto de ₡12\u202f500 guardado en Vet — Firulais.');
+  });
+  test('ficha Peso: latest weight, change badge, alert banner, list with delete, form', () => {
+    const html = ficha({ tab: 'peso' });
+    for (const text of ['4,8 kg', '3 dic', '−0,7 kg (−13\u00a0%)', 'Bajó 13 % desde la pesada anterior', 'Registrar peso', 'Pesadas', '5,5 kg', 'Eliminar', 'class="mas-chart-svg"']) {
+      expect(html, text).toContain(text);
+    }
+    expect(ficha({ tab: 'peso', confirming: 'weight:w3' })).toContain('¿Eliminar la pesada de 4,8 kg?');
+    expect(ficha({ tab: 'peso', form: 'peso' })).toContain('Peso (kg)');
+    expect(ficha({ tab: 'peso' }, { ...FICHA, weight_alert: null })).not.toContain('mas-banner');
+  });
+  test('ficha Gastos: year and month tiles, list, prefilled form, cost prompt above the tabs', () => {
+    const html = ficha({ tab: 'gastos' });
+    for (const text of ['Este año · 2026', '₡55\u202f000', 'Este mes · diciembre', '₡18\u202f000', 'Gastos de Michi', 'Consulta']) expect(html, text).toContain(text);
+    expect(ficha({ tab: 'gastos', form: 'gasto' })).toContain('Nuevo gasto');
+    expect(ficha({ costPrompt: { apptId: 'ap_b', petId: 'pet_b', petName: 'Michi', kind: 'groomer', phase: 'ask', amount: null } })).toContain('Cita hecha · Groomer — Michi.');
+  });
+  test('drawn icons only on the new surfaces', () => {
+    expect(portal({ ...EMPTY, supplies: SUPPLIES })).not.toMatch(EMOJI_FREE);
+  });
+  test('the chart is drawn at clientWidth through a named ResizeObserver', () => {
+    const peso = source('client/src/screens/MascotaPeso.tsx');
+    expect(peso).toContain('weightChartObserver');
+    expect(peso).toContain('clientWidth');
+    expect(peso).toContain('.disconnect()');
   });
 });

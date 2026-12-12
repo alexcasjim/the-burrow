@@ -54,7 +54,7 @@ const MEMBER_WIDGETS = {
   pensieve: { status: 'not_connected', asOf: null, total: 0, dayYears: [], years: [] },
   tasks: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), current_part: expect.stringMatching(/^(morning|afternoon|evening)$/), user_id: userId('Nora'), read_aloud: false, items: expect.any(Array) },
   grocery: { needs: 0 },
-  mascotas: { pending: [], pending_count: 0, next_appt: null },
+  mascotas: { pending: [], pending_count: 0, next_appt: null, low_supplies: [] },
   calendar: {
     date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     events: [],

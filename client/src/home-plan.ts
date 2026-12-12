@@ -16,6 +16,7 @@ import type {
   TellyState,
 } from './api.ts';
 import type { IconName } from './icons.tsx';
+import { lowSupplyWords } from './mascotas-numbers.ts';
 
 /**
  * THE DAY PLAN — what the home page says, worked out with no React in sight.
@@ -376,8 +377,22 @@ function keeperLines(
   return out;
 }
 
-/** The Mascotas line (Spanish, like the module): what is pending, or the next visit within a week. Null when there is neither. */
+/**
+ * The Mascotas line (Spanish, like the module): what is pending, or the next visit within a week, then the supplies
+ * running low ("Se está acabando: croquetas de gato (2 días)"). Null when there is none of these.
+ */
 export function mascotasHomeMeta(w: MascotasWidget, now: Date): string | null {
+  const parts = [mascotasPendingMeta(w, now), lowSuppliesMeta(w)].filter((part): part is string => part !== null);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function lowSuppliesMeta(w: MascotasWidget): string | null {
+  const low = (w.low_supplies ?? []).slice(0, 3);
+  if (low.length === 0) return null;
+  return `Se está acabando: ${low.map(lowSupplyWords).join(', ')}`;
+}
+
+function mascotasPendingMeta(w: MascotasWidget, now: Date): string | null {
   if (w.pending_count > 0) {
     const first = w.pending[0]?.text;
     const count = `${w.pending_count} ${w.pending_count === 1 ? 'pendiente' : 'pendientes'}`;

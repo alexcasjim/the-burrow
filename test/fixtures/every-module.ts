@@ -196,6 +196,21 @@ function populateMascotas(db: DB): void {
     `INSERT INTO mascotas_appts (id, pet_id, kind, day, time, place, reason, status, notes, created_at)
      VALUES ('appt_zz_fixture', ?, 'vet', '2026-09-15', '09:30', 'Zz Clínica', 'Control', 'pendiente', '', ?)`,
   ).run('pet_zz_fixture_cat', AT);
+  const wt = db.query('INSERT INTO mascotas_weights (id, pet_id, day, kg, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+  wt.run('wt_zz_fixture_a', 'pet_zz_fixture_dog', '2026-08-01', 12.1, nora(), AT);
+  wt.run('wt_zz_fixture_b', 'pet_zz_fixture_dog', '2026-09-01', 12.5, null, AT);
+  const sup = db.query(
+    `INSERT INTO mascotas_supplies (id, name, for_species, for_pet_id, category, mode, unit_label, unit_days, units_closed, opened_day,
+       last_used_day, warn_days, grocery_item_id, notes, created_by, created_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  sup.run('sup_zz_fixture_food', 'Zz Croquetas', 'perro', null, 'comida', 'consumible', 'bolsa', 30, 1, '2026-08-20', null, 5, 'item_zz_fixture_a', '', alex(), AT, null);
+  sup.run('sup_zz_fixture_pipette', 'Zz Pipeta', null, 'pet_zz_fixture_cat', 'medicamentos', 'periodico', 'pipeta', 30.5, 0, null, '2026-08-15', 3, null, 'mensual', null, AT, null);
+  sup.run('sup_zz_fixture_old', 'Zz Cama', null, null, 'accesorios', 'consumible', 'unidad', 365, 0, null, null, 5, null, '', sam(), AT, '2026-09-02T10:00:00.000Z');
+  const exp = db.query(
+    `INSERT INTO mascotas_expenses (id, day, amount_crc, category, pet_id, note, source, source_id, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  exp.run('exp_zz_fixture_a', '2026-09-01', 12500, 'comida', null, 'Zz Croquetas', 'compra', 'sup_zz_fixture_food', alex(), AT);
+  exp.run('exp_zz_fixture_b', '2026-09-15', 30000, 'vet', 'pet_zz_fixture_cat', 'Control', 'cita', 'appt_zz_fixture', null, AT);
 }
 
 function populateTasks(db: DB): void {
