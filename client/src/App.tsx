@@ -43,6 +43,8 @@ import { TasksKeeperArea } from './screens/TasksKeeper.tsx';
 import { TasksFamily } from './screens/TasksFamily.tsx';
 import { TasksWall } from './screens/TasksWall.tsx';
 import { Grocery } from './screens/Grocery.tsx';
+import { Mascotas } from './screens/Mascotas.tsx';
+import { MascotaFicha } from './screens/MascotaFicha.tsx';
 import { Calendar } from './screens/Calendar.tsx';
 import { CalendarKeeper, canOpenCalendarKeeper } from './screens/CalendarKeeper.tsx';
 import { WallSettings } from './screens/wall-settings/WallSettings.tsx';
@@ -50,6 +52,7 @@ import { wallSettingsPage } from './screens/wall-settings/sections.ts';
 import { Music } from './screens/Music.tsx';
 import { Pensieve } from './screens/Pensieve.tsx';
 import './grocery.css';
+import './mascotas.css';
 import './calendar.css';
 import { BASE_SEASON, SEASON_THEMES, type SeasonPayload, type SeasonTheme } from '../../shared/christmas.ts';
 
@@ -87,6 +90,7 @@ export function navHrefIsActive(href: string, path: string): boolean {
   return (
     href === path ||
     (href === '/family' && path.startsWith('/family/')) ||
+    (href === '/mascotas' && path.startsWith('/mascotas/')) ||
     (href === '/remembrall' &&
       (path.startsWith('/decks/') ||
         path.startsWith('/remembrall/') ||
@@ -410,6 +414,8 @@ export function App() {
   const deckSlug = path.startsWith('/decks/') ? path.slice('/decks/'.length) : null;
   const familySlug = path.startsWith('/family/') ? safeSegment(path.slice('/family/'.length)) : null;
 
+  const mascotaSlug = path.startsWith('/mascotas/') && me.role !== 'guest' ? safeSegment(path.slice('/mascotas/'.length)) : null;
+
   const active = (href: string) => navHrefIsActive(href, path);
   const wallSettings = wallSettingsPage(path, me.role);
   const visibleNav = nav;
@@ -440,6 +446,10 @@ export function App() {
       <Tasks me={me} go={go} />
     ) : path === '/grocery' ? (
       <Grocery me={me} />
+    ) : path === '/mascotas' && me.role !== 'guest' ? (
+      <Mascotas key={me.id} me={me} go={go} />
+    ) : mascotaSlug ? (
+      <MascotaFicha key={`${me.id}:${mascotaSlug}`} id={mascotaSlug} go={go} />
     ) : path === '/calendar/keeper' && canOpenCalendarKeeper(me.role) ? (
       <CalendarKeeper />
     ) : path === '/calendar' ? (

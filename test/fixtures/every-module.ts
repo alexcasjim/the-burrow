@@ -29,6 +29,7 @@ export function populateEveryModule(db: DB, exportDir: string): void {
   populateScriptorium(db, media.picture, media.plate);
   populateOwlery(db);
   populateGrocery(db);
+  populateMascotas(db);
   populateMusic(db);
   populatePensieve(db);
   populateTasks(db);
@@ -168,6 +169,33 @@ function populateGrocery(db: DB): void {
   item.run('item_zz_fixture_b', 'Zz fixture item B', 'zz fixture item b', null, 'done', sam(), AT, '2026-09-01T12:00:00.000Z');
   db.query('INSERT INTO grocery_item_requests (item_id, user_id, created_at) VALUES (?, ?, ?)')
     .run('item_zz_fixture_a', nora(), '2026-09-01T10:01:00.000Z');
+}
+
+function populateMascotas(db: DB): void {
+  const pet = db.query(
+    `INSERT INTO mascotas_pets (id, name, species, breed, emoji, birthday, sex, neutered, chip, allergies, vet, weight_kg, notes,
+       walks_per_day, walker_id, sort, created_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  pet.run('pet_zz_fixture_dog', 'Zz Firulais', 'perro', 'Criollo', '🐶', '2020-05', 'macho', 1, '000111', 'pollo', 'Zz Vet', 12.5, 'Zz line one\nline two', 2, nora(), 1, AT, null);
+  pet.run('pet_zz_fixture_cat', 'Zz Michi', 'gato', '', '', null, null, null, '', '', '', null, '', 0, null, 2, AT, null);
+  pet.run('pet_zz_fixture_old', 'Zz Viejo', 'otro', '', '🐢', '2010', 'hembra', 0, '', '', '', null, '', 1, sam(), 3, AT, '2026-09-02T10:00:00.000Z');
+  db.query("INSERT INTO mascotas_walks (pet_id, day, slot, done_by, done_at) VALUES (?, '2026-09-01', 'manana', ?, ?)").run('pet_zz_fixture_dog', nora(), AT);
+  db.query("INSERT INTO mascotas_walks (pet_id, day, slot, done_by, done_at) VALUES (?, '2026-09-01', 'noche', NULL, ?)").run('pet_zz_fixture_dog', AT);
+  db.query("INSERT INTO mascotas_meals (day, slot, species, done_by, done_at) VALUES ('2026-09-01', 'manana', 'gato', ?, ?)").run(alex(), AT);
+  db.query("INSERT INTO mascotas_meal_skips (day, slot, pet_id) VALUES ('2026-09-01', 'manana', ?)").run('pet_zz_fixture_cat');
+  db.query(
+    `INSERT INTO mascotas_meds (id, pet_id, name, dose, every, times, start_day, end_day, notes, created_at, stopped_at)
+     VALUES ('med_zz_fixture', ?, 'Zz Antibiótico', '1 tableta', 'diaria', '08:00,20:00', '2026-08-30', '2026-09-30', 'con comida', ?, NULL)`,
+  ).run('pet_zz_fixture_dog', AT);
+  db.query("INSERT INTO mascotas_doses (med_id, day, time, given_by, given_at) VALUES ('med_zz_fixture', '2026-09-01', '08:00', ?, ?)").run(sam(), AT);
+  db.query(
+    `INSERT INTO mascotas_care (id, pet_id, kind, name, given_day, next_day, place, notes, created_at)
+     VALUES ('care_zz_fixture', ?, 'vacuna', 'Zz Triple', '2026-08-01', '2027-08-01', 'Zz Clínica', '', ?)`,
+  ).run('pet_zz_fixture_dog', AT);
+  db.query(
+    `INSERT INTO mascotas_appts (id, pet_id, kind, day, time, place, reason, status, notes, created_at)
+     VALUES ('appt_zz_fixture', ?, 'vet', '2026-09-15', '09:30', 'Zz Clínica', 'Control', 'pendiente', '', ?)`,
+  ).run('pet_zz_fixture_cat', AT);
 }
 
 function populateTasks(db: DB): void {

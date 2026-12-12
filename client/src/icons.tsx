@@ -202,6 +202,22 @@ const PATHS = {
     </>
   ),
   dot: <circle cx="12" cy="12" r="4" />,
+  /** Mascotas: a paw print, and the small drawings its rows use. */
+  paw: (
+    <>
+      <circle cx="6.5" cy="10" r="1.8" />
+      <circle cx="10" cy="6" r="1.8" />
+      <circle cx="14" cy="6" r="1.8" />
+      <circle cx="17.5" cy="10" r="1.8" />
+      <path d="M12 12.5c-3 0-5.5 2.6-5.5 5 0 1.6 1.4 2 2.7 1.6 1-.3 1.8-.6 2.8-.6s1.8.3 2.8.6c1.3.4 2.7 0 2.7-1.6 0-2.4-2.5-5-5.5-5z" />
+    </>
+  ),
+  leash: <><circle cx="7" cy="17" r="3" /><path d="M9.2 14.8L18 6M15 4l5 5M17 3.5l3.5 3.5" /></>,
+  bowl: <><path d="M3 11h18a9 9 0 0 1-18 0z" /><path d="M8 7.5c0-1.2 1-1.5 1-2.5M12 7.5c0-1.2 1-1.5 1-2.5M16 7.5c0-1.2 1-1.5 1-2.5" /></>,
+  pill: <><rect x="3.5" y="9" width="17" height="6.5" rx="3.25" transform="rotate(-35 12 12)" /><path d="M9.7 8.9l4.6 6.4" /></>,
+  syringe: <><path d="M16 3l5 5" /><path d="M18.5 5.5L9 15l-3 .5L5 18l-2 2 1 1 2-2 2.5-1 .5-3 9.5-9.5" /><path d="M12 12l2 2M9 15l1 1" /></>,
+  scissors: <><circle cx="6" cy="6.5" r="2.5" /><circle cx="6" cy="17.5" r="2.5" /><path d="M8 8l12 9M8 16L20 7" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
   // tracked issue: the urgent mark (always with the word "Urgent"), a tick for Prayed, a clock for the last day.
   flag: <><path d="M5 21V4" /><path d="M5 4.5h12l-2.5 4 2.5 4H5" /></>,
   check: <path d="M20 6L9 17l-5-5" />,

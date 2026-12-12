@@ -1,0 +1,397 @@
+/* MASCOTAS.
+
+   The page is ground and uses --on-* ink for its own words (title, lede, region
+   titles, tabs, crumb). Every .mas-sheet paints cream, so everything inside a
+   sheet returns to --ink*. Which scale applies depends on whether the element
+   paints its own card, never on where it sits. State changes are immediate: no
+   colour or background transition lives here. */
+
+.mas-page {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: var(--sp-5) var(--sp-4) var(--sp-7);
+  color: var(--on-bg);
+}
+
+.mas-page *,
+.mas-page *::before,
+.mas-page *::after { box-sizing: border-box; }
+
+.mas-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.mas-ico-lg { width: 28px; height: 28px; color: var(--ink-3); }
+
+/* ---- ground: head, regions, crumb ---- */
+.mas-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+.mas-head h1 { margin: 0; color: var(--on-bg); font-family: var(--display); font-size: 30px; font-weight: 600; }
+.mas-head p { margin: var(--sp-1) 0 0; color: var(--on-bg-2); font-size: 15px; }
+
+.mas-region + .mas-region { margin-top: var(--sp-6); }
+.mas-region-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 var(--sp-3);
+  color: var(--on-accent);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+.mas-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-target);
+  margin-bottom: var(--sp-2);
+  color: var(--on-bg-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+.mas-loading { margin: var(--sp-4) 0 0; color: var(--on-bg-2); font-size: 14px; text-align: center; }
+.mas-notice { margin: 0 0 var(--sp-4); color: var(--on-bg); font-size: 14px; }
+.mas-foot { margin-top: var(--sp-6); }
+.mas-foot .mas-m, .mas-confirm .mas-m { color: var(--on-bg-2); }
+
+/* ---- cream sheet ---- */
+.mas-sheet {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.mas-sheet + .mas-sheet { margin-top: var(--sp-4); }
+
+.mas-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--card-padding) 6px;
+  background-color: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.mas-sub:not(:first-child) { border-top: 1px solid var(--line-soft); }
+
+.mas-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 64px;
+  padding: 10px var(--card-padding);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink);
+}
+.mas-row:first-child,
+.mas-sub + .mas-row { border-top: 0; }
+.mas-lead { display: grid; width: 32px; height: 32px; flex: none; place-items: center; color: var(--ink-2); }
+.mas-txt { flex: 1; min-width: 0; }
+.mas-t { color: var(--ink); font-size: 17px; line-height: 1.25; }
+.mas-m { color: var(--ink-2); font-size: 14px; }
+.mas-txt .mas-m { margin-top: 2px; }
+.mas-row-done .mas-t { color: var(--ink-2); }
+.mas-aside { flex: none; max-width: 55%; text-align: right; }
+.mas-aside-group { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.mas-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-1);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mas-seal {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  background-color: var(--gold);
+  border: 1px solid var(--gold-ink);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+}
+.mas-seal .mas-ico { width: 15px; height: 15px; stroke-width: 2.4; }
+.mas-donetag { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; }
+
+/* ---- buttons ---- */
+.mas-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--tap-target);
+  padding: 0 18px;
+  cursor: pointer;
+  touch-action: manipulation;
+  background-color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--surface);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.mas-btn:active { transform: scale(var(--press-scale)); }
+.mas-btn.mas-ghost { background-color: var(--surface); border-color: var(--line); color: var(--ink); }
+.mas-btn.mas-onbg { border-color: var(--line); }
+.mas-btn.mas-sm { padding: 0 12px; }
+.mas-btn:disabled { cursor: default; background-color: var(--disabled-bg); border: 1px dashed var(--disabled-line); color: var(--disabled-ink); font-weight: 400; }
+.mas-link {
+  min-height: var(--tap-target);
+  padding: 0 var(--sp-1);
+  cursor: pointer;
+  touch-action: manipulation;
+  background: none;
+  border: 0;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.mas-link:disabled { cursor: default; color: var(--disabled-ink); }
+.mas-btn:focus-visible,
+.mas-link:focus-visible,
+.mas-chip:focus-visible,
+.mas-input:focus-visible,
+.mas-tabs button:focus-visible,
+.mas-crumb:focus-visible,
+a.mas-pet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mas-crumb:focus-visible, .mas-tabs button:focus-visible { outline-color: var(--on-accent); }
+
+/* ---- chips, badges ---- */
+.mas-picker-toggle { padding: 0 var(--card-padding) var(--sp-1) 60px; }
+.mas-picker { padding: 0 var(--card-padding) 14px 60px; color: var(--ink); }
+.mas-picker p { margin: 0 0 var(--sp-2); color: var(--ink-2); font-size: 14px; }
+.mas-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mas-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-target);
+  padding: 0 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.mas-chip[aria-pressed="true"] { background-color: var(--surface-3); border: 2px solid var(--accent); font-weight: 600; }
+.mas-chip[aria-pressed="true"]::before { content: "\2715"; color: var(--accent-ink); font-size: 12px; }
+.mas-chip:disabled { cursor: default; }
+.mas-save { margin-top: var(--sp-3); }
+
+.mas-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+.mas-badge-local { background-color: var(--surface-3); border-color: var(--gold-ink); }
+.mas-badge-alert { border: 2px solid var(--accent); color: var(--accent-ink); font-weight: 600; }
+.mas-alertline { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--accent-ink); font-weight: 600; }
+.mas-alert { color: var(--accent-ink); font-weight: 600; }
+.mas-banner-wrap { margin-bottom: var(--sp-4); }
+.mas-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px var(--card-padding);
+  background-color: var(--surface-2);
+  border-left: 5px solid var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mas-empty { display: flex; align-items: center; gap: var(--sp-3); padding: 20px var(--card-padding); color: var(--ink-2); font-size: 16px; }
+.mas-status-card { display: grid; gap: var(--sp-3); padding: var(--card-padding); }
+.mas-status-card p { margin: 0; color: var(--ink-2); }
+.mas-after { margin-top: var(--sp-3); }
+.mas-pet-notes { margin: var(--sp-4) 0 0; color: var(--on-bg-2); font-size: 15px; }
+.mas-pet-notes b { color: var(--on-accent); font-weight: 600; }
+
+/* ---- pets ---- */
+.mas-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.mas-grid > .mas-sheet + .mas-sheet { margin-top: 0; }
+.mas-pet { display: flex; flex-direction: column; gap: 10px; padding: var(--card-padding); }
+a.mas-pet { color: var(--ink); text-decoration: none; }
+.mas-pet-top { display: flex; align-items: center; gap: var(--sp-3); }
+.mas-pet-top > span:last-child { display: grid; min-width: 0; gap: 2px; }
+.mas-pet h3 { margin: 0; color: var(--ink); font-family: var(--display); font-size: 19px; font-weight: 600; }
+.mas-status { display: flex; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); color: var(--ink); font-size: 14px; }
+.mas-pet.mas-add { align-items: center; justify-content: center; min-height: 150px; text-align: center; border-style: dashed; box-shadow: none; color: var(--ink-2); font-size: 15px; }
+.mas-add-empty p { margin: var(--sp-2) 0 var(--sp-3); }
+.mas-avatar {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  place-items: center;
+  background-color: var(--surface-3);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: 28px;
+}
+.mas-avatar-lg { width: 96px; height: 96px; font-size: 48px; }
+.mas-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); align-items: start; }
+.mas-two > section { min-width: 0; }
+
+/* ---- ficha ---- */
+.mas-hero { display: flex; align-items: flex-start; gap: var(--sp-5); padding: var(--card-padding); }
+.mas-hero-body { min-width: 0; flex: 1; }
+.mas-hero h1 { margin: 0; color: var(--ink); font-family: var(--display); font-size: 28px; font-weight: 600; }
+.mas-hero-line { color: var(--ink-2); font-size: 16px; }
+.mas-facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: var(--sp-2) 28px; margin-top: var(--sp-3); color: var(--ink-2); font-size: 14px; }
+.mas-facts b { display: block; color: var(--ink-2); font-size: 11px; font-weight: 400; letter-spacing: .2em; text-transform: uppercase; }
+.mas-facts span { color: var(--ink); font-size: 16px; }
+.mas-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); max-width: 250px; margin-left: auto; }
+
+.mas-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: var(--sp-5) 0 var(--sp-3); border-bottom: 1px solid var(--line); }
+.mas-tabs button {
+  min-height: var(--tap-target);
+  padding: 0 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--on-bg-2);
+  font: inherit;
+  font-size: 15px;
+}
+.mas-tabs button[aria-selected="true"] { background-color: var(--bg-2); border-color: var(--line); color: var(--on-bg); font-weight: 600; }
+
+.mas-tablewrap { overflow-x: auto; }
+.mas-tablewrap table { width: 100%; border-collapse: collapse; }
+.mas-tablewrap th {
+  padding: 10px var(--card-padding);
+  background-color: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: .2em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.mas-tablewrap td {
+  padding: 12px var(--card-padding);
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink);
+  font-size: 15px;
+  vertical-align: top;
+}
+.mas-tablewrap td small { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; }
+.mas-tablewrap tr.mas-row-done td { color: var(--ink-2); }
+.mas-td-actions { text-align: right; }
+.mas-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.mas-tablewrap .mas-confirm .mas-m { color: var(--ink-2); }
+.mas-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- forms ---- */
+.mas-form { padding: var(--card-padding); margin-bottom: var(--sp-4); }
+.mas-form-title { margin: 0 0 var(--sp-3); color: var(--ink); font-family: var(--display); font-size: 19px; font-weight: 600; }
+.mas-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); }
+.mas-field { display: grid; min-width: 0; align-content: start; gap: var(--sp-1); margin: 0; padding: 0; border: 0; color: var(--ink-2); font-size: 13px; letter-spacing: .04em; }
+.mas-field small { margin-left: var(--sp-2); color: var(--ink-2); font-size: 12px; letter-spacing: normal; }
+.mas-field legend { padding: 0; color: var(--ink-2); font-size: 13px; letter-spacing: .04em; }
+.mas-field-wide { grid-column: 1 / -1; }
+.mas-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: var(--sp-2) var(--sp-3);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+}
+.mas-textarea { min-height: 88px; resize: vertical; }
+.mas-time-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.mas-time-row .mas-input { max-width: 180px; }
+.mas-add-time { justify-self: start; margin-top: var(--sp-2); }
+.mas-form-error { margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); background-color: var(--surface-2); border-left: 5px solid var(--accent); color: var(--accent-ink); font-size: 15px; font-weight: 600; }
+.mas-form-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+
+/* ---- below the desk: rows stack, buttons go full width ---- */
+@media (max-width: 900px) {
+  .mas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mas-two { grid-template-columns: minmax(0, 1fr); }
+  .mas-two > section + section { margin-top: var(--sp-6); }
+  .mas-hero { flex-wrap: wrap; }
+  .mas-acts { max-width: none; justify-content: flex-start; margin-left: 0; }
+}
+
+@media (max-width: 600px) {
+  .mas-page { padding-top: var(--sp-4); }
+  .mas-head { flex-wrap: wrap; align-items: flex-start; }
+  .mas-head h1 { font-size: 26px; }
+  .mas-head .mas-btn { width: 100%; }
+  .mas-region-title { color: var(--on-bg-3); font-size: 11px; font-weight: 400; }
+  .mas-grid { grid-template-columns: minmax(0, 1fr); }
+  .mas-row { flex-wrap: wrap; row-gap: var(--sp-2); padding: var(--sp-2) 14px; }
+  .mas-t { font-size: 16px; }
+  .mas-txt { flex: 1 1 0; }
+  .mas-aside { flex: 1 1 100%; max-width: none; text-align: left; }
+  .mas-aside > .mas-btn { width: 100%; }
+  .mas-aside-group { justify-content: flex-start; }
+  .mas-row-done .mas-aside { padding-left: 44px; }
+  .mas-picker, .mas-picker-toggle { padding-left: 14px; }
+  .mas-hero { flex-direction: column; }
+  .mas-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mas-acts { width: 100%; }
+  .mas-acts .mas-btn { flex: 1 1 calc(50% - var(--sp-2)); }
+  .mas-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .mas-tabs button { flex: none; }
+  .mas-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .mas-form-actions .mas-btn { flex: 1 1 100%; }
+  .mas-tablewrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mas-tablewrap tr { display: block; border-top: 1px solid var(--line-soft); padding: var(--sp-2) 0; }
+  .mas-tablewrap tr:first-child { border-top: 0; }
+  .mas-tablewrap td { display: block; padding: var(--sp-1) 14px; border-top: 0; }
+  .mas-tablewrap td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-2); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+  .mas-td-actions { text-align: left; }
+  .mas-confirm { justify-content: flex-start; }
+}

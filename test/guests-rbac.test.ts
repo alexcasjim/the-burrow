@@ -28,6 +28,7 @@ const MEMBER_NAV = [
   { label: 'Music', glyph: '♫', href: '/music', order: 61 },
   { label: 'Tasks', glyph: '✅', href: '/tasks', order: 72 },
   { label: 'Groceries', glyph: '🧺', href: '/grocery', order: 74 },
+  { label: 'Mascotas', glyph: 'paw', href: '/mascotas', order: 76 },
   { label: 'Pensieve', glyph: '🌀', href: '/pensieve', order: 77 },
   { label: 'Family', glyph: '🃏', href: '/family', order: 90 },
 ];
@@ -53,6 +54,7 @@ const MEMBER_WIDGETS = {
   pensieve: { status: 'not_connected', asOf: null, total: 0, dayYears: [], years: [] },
   tasks: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), current_part: expect.stringMatching(/^(morning|afternoon|evening)$/), user_id: userId('Nora'), read_aloud: false, items: expect.any(Array) },
   grocery: { needs: 0 },
+  mascotas: { pending: [], pending_count: 0, next_appt: null },
   calendar: {
     date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     events: [],

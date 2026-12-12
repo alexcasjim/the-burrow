@@ -6,6 +6,7 @@ import type {
   GringottsWidget,
   GroceryWidget,
   HomeWidgets,
+  MascotasWidget,
   OwleryWidget,
   Person,
   PrayerWidget,
@@ -34,7 +35,7 @@ export type Slot = 'morning' | 'any' | 'evening';
 export type HomeItem = {
   /** Stable: one per module line, used as the React key and by the tests. */
   key: 'bread' | 'letters' | 'verses' | 'copywork' | 'school' | 'prayer'
-    | 'keeper-bread' | 'keeper-school' | 'keeper-grocery' | 'keeper-telly' | 'keeper-gringotts' | 'keeper-wall';
+    | 'keeper-bread' | 'keeper-school' | 'keeper-grocery' | 'keeper-mascotas' | 'keeper-telly' | 'keeper-gringotts' | 'keeper-wall';
   icon: IconName;
   title: string;
   meta: string;
@@ -321,6 +322,19 @@ function keeperLines(
       cta: 'Open the list',
     });
   }
+  const mascotas: MascotasWidget | undefined = widgets.mascotas;
+  const mascotasLine = mascotas ? mascotasHomeMeta(mascotas, now) : null;
+  if (mascotasLine) {
+    out.push({
+      key: 'keeper-mascotas',
+      icon: 'paw',
+      title: 'Mascotas',
+      meta: mascotasLine,
+      href: '/mascotas',
+      slot: 'any',
+      cta: 'Abrir Mascotas',
+    });
+  }
   const telly: TellyState | undefined = widgets.telly;
   // The desk earns a line while the TV is actually on — that is when a parent
   // might want to add time or call it a night.
@@ -360,6 +374,24 @@ function keeperLines(
     });
   }
   return out;
+}
+
+/** The Mascotas line (Spanish, like the module): what is pending, or the next visit within a week. Null when there is neither. */
+export function mascotasHomeMeta(w: MascotasWidget, now: Date): string | null {
+  if (w.pending_count > 0) {
+    const first = w.pending[0]?.text;
+    const count = `${w.pending_count} ${w.pending_count === 1 ? 'pendiente' : 'pendientes'}`;
+    return first ? `${count} · ${first}` : count;
+  }
+  const next = w.next_appt;
+  if (!next) return null;
+  const [y, m, d] = next.day.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const away = Math.round((Date.UTC(y, m - 1, d) - today) / 86_400_000);
+  if (away < 0 || away > 7) return null;
+  const when = away === 0 ? 'hoy' : away === 1 ? 'mañana' : `en ${away} días`;
+  return `Próxima cita: ${next.pet_name}, ${next.kind === 'vet' ? 'vet' : next.kind === 'groomer' ? 'groomer' : 'cita'}, ${when}`;
 }
 
 const HOME_USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });

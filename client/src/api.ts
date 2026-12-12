@@ -1738,6 +1738,64 @@ export type GroceryState = {
   items: GroceryItem[];
   history_names: string[];
 };
+/* MASCOTAS — the pets module (Spanish UI). Shapes mirror server/modules/mascotas exactly (var/plan-mascotas.md §4). */
+export type MascotaSpecies = 'perro' | 'gato' | 'otro';
+export type MascotaSlot = 'manana' | 'noche';
+export type MascotaPet = {
+  id: string; name: string; species: MascotaSpecies; breed: string; emoji: string;
+  birthday: string | null; sex: 'macho' | 'hembra' | null; neutered: boolean | null;
+  chip: string; allergies: string; vet: string; weight_kg: number | null; notes: string;
+  walks_per_day: 0 | 1 | 2; walker_id: string | null; walker_name: string | null;
+  sort: number; alert: string | null; status_line: string | null;
+};
+export type MascotaDone = { by_id: string | null; by_name: string | null; at: string };
+export type MascotaWalk = { pet_id: string; pet_name: string; slot: MascotaSlot; walker_name: string | null; done: MascotaDone | null };
+export type MascotaMeal = {
+  species: MascotaSpecies; label: string; slot: MascotaSlot;
+  pets: { id: string; name: string; emoji: string }[];
+  done: MascotaDone | null; skipped: { id: string; name: string }[];
+};
+export type MascotaDose = { med_id: string; pet_id: string; pet_name: string; name: string; dose: string; time: string; done: MascotaDone | null };
+export type MascotaApptKind = 'vet' | 'groomer' | 'otro';
+export type MascotaApptStatus = 'pendiente' | 'hecha' | 'cancelada';
+export type MascotaAppt = {
+  id: string; pet_id: string; pet_name: string; kind: MascotaApptKind; day: string; time: string;
+  place: string; reason: string; status: MascotaApptStatus; notes: string; in_google: false;
+};
+export type MascotaCareKind = 'vacuna' | 'desparasitacion_interna' | 'desparasitacion_externa';
+export type MascotaCare = {
+  id: string; pet_id: string; pet_name: string; kind: MascotaCareKind; name: string;
+  given_day: string; next_day: string | null; place: string; notes: string; state: 'ok' | 'soon' | 'overdue' | null;
+};
+export type MascotaEvery = 'diaria' | 'semanal' | 'mensual' | 'unica';
+export type MascotaMed = {
+  id: string; pet_id: string; name: string; dose: string; every: MascotaEvery; times: string[];
+  start_day: string; end_day: string | null; notes: string; active: boolean; last_given: MascotaDone | null;
+};
+export type MascotasState = {
+  day: string; pets: MascotaPet[]; walks: MascotaWalk[]; meals: MascotaMeal[]; doses: MascotaDose[];
+  appts: MascotaAppt[]; care: MascotaCare[]; people: { id: string; name: string }[];
+};
+export type MascotaEvent = {
+  at: string; day: string; kind: 'walk' | 'meal_skip' | 'dose' | 'care' | 'appt' | 'meal'; text: string; by_name: string | null;
+};
+export type MascotaFichaData = {
+  pet: MascotaPet; meds: MascotaMed[]; care: MascotaCare[]; appts: MascotaAppt[];
+  meals: { day: string; slot: MascotaSlot; done: boolean; skipped: boolean }[]; events: MascotaEvent[];
+};
+export type MascotasWidget = {
+  pending: { kind: 'walk' | 'meal' | 'dose'; text: string }[]; pending_count: number;
+  next_appt: { pet_name: string; kind: MascotaApptKind; day: string; time: string } | null;
+};
+/** The body of a create/edit pet form. Empty strings are sent as "" (clears the field), null clears a number. */
+export type MascotaPetInput = {
+  name: string; species: MascotaSpecies; breed?: string; emoji?: string; birthday?: string | null;
+  sex?: 'macho' | 'hembra' | null; neutered?: boolean | null; chip?: string; allergies?: string; vet?: string;
+  weight_kg?: number | null; notes?: string; walks_per_day?: 0 | 1 | 2; walker_id?: string | null;
+};
+export type MascotaMedInput = { pet_id: string; name: string; dose?: string; every: MascotaEvery; times?: string[]; start_day?: string; end_day?: string | null; notes?: string };
+export type MascotaCareInput = { pet_id: string; kind: MascotaCareKind; name: string; given_day: string; next_day?: string | null; place?: string; notes?: string };
+export type MascotaApptInput = { pet_id: string; kind: MascotaApptKind; day: string; time?: string; place?: string; reason?: string; notes?: string; status?: MascotaApptStatus };
 export type CopyworkPassage = { reference: string; text: string };
 /**
  * THE DAILY BREAD — one reading for the whole house.
@@ -2178,6 +2236,7 @@ export type HomeWidgets = {
   school?: SchoolWidget | null;
   tasks?: TasksToday & { koin_asks_waiting?: number };
   grocery?: GroceryWidget;
+  mascotas?: MascotasWidget;
   margins?: MarginsWidget;
   calendar?: CalendarDayView;
   telly?: TellyState;
@@ -2451,6 +2510,10 @@ function never<T>(): Promise<T> {
  * older than an answer already delivered for its address resolves with that newer answer (ruling v), and a refusal is
  * marked so a screen's catch can tell it from a failure (`isRefusal`, ruling iv).
  */
+function mascotasPost<T>(path: string, body: object, method: 'POST' | 'PATCH' = 'POST'): Promise<T> {
+  return call<T>(`/api/m/mascotas${path}`, { method, body: JSON.stringify(body) });
+}
+
 export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   if (capturing()) {                                     // 1. a seed: record the address, send nothing
@@ -3405,6 +3468,27 @@ export const api = {
       `/api/m/grocery/items/${encodeURIComponent(id)}/done`,
       { method: 'POST' },
     ),
+  mascotasState: (day?: string) =>
+    call<MascotasState>(`/api/m/mascotas/state${day ? `?day=${encodeURIComponent(day)}` : ''}`),
+  mascotaFicha: (id: string) => call<MascotaFichaData>(`/api/m/mascotas/pets/${encodeURIComponent(id)}`),
+  createMascota: (input: MascotaPetInput) => mascotasPost<MascotaPet>('/pets', input),
+  updateMascota: (id: string, input: Partial<MascotaPetInput>) => mascotasPost<MascotaPet>(`/pets/${encodeURIComponent(id)}`, input, 'PATCH'),
+  archiveMascota: (id: string) => mascotasPost<{ ok: true }>(`/pets/${encodeURIComponent(id)}/archive`, {}),
+  mascotaWalk: (pet_id: string, slot: MascotaSlot, day?: string) => mascotasPost<MascotaWalk>('/walks', { pet_id, slot, day }),
+  mascotaWalkUndo: (pet_id: string, slot: MascotaSlot, day?: string) => mascotasPost<MascotaWalk>('/walks/undo', { pet_id, slot, day }),
+  mascotaMeal: (species: MascotaSpecies, slot: MascotaSlot, skipped: string[], day?: string) =>
+    mascotasPost<MascotaMeal>('/meals', { species, slot, day, skipped }),
+  mascotaMealUndo: (species: MascotaSpecies, slot: MascotaSlot, day?: string) => mascotasPost<unknown>('/meals/undo', { species, slot, day }),
+  createMascotaMed: (input: MascotaMedInput) => mascotasPost<MascotaMed>('/meds', input),
+  updateMascotaMed: (id: string, input: Partial<MascotaMedInput>) => mascotasPost<MascotaMed>(`/meds/${encodeURIComponent(id)}`, input, 'PATCH'),
+  stopMascotaMed: (id: string) => mascotasPost<unknown>(`/meds/${encodeURIComponent(id)}/stop`, {}),
+  mascotaDose: (med_id: string, time: string, day?: string) => mascotasPost<MascotaDose>('/doses', { med_id, time, day }),
+  mascotaDoseUndo: (med_id: string, time: string, day?: string) => mascotasPost<unknown>('/doses/undo', { med_id, time, day }),
+  createMascotaCare: (input: MascotaCareInput) => mascotasPost<MascotaCare>('/care', input),
+  updateMascotaCare: (id: string, input: Partial<MascotaCareInput>) => mascotasPost<MascotaCare>(`/care/${encodeURIComponent(id)}`, input, 'PATCH'),
+  deleteMascotaCare: (id: string) => mascotasPost<unknown>(`/care/${encodeURIComponent(id)}/delete`, {}),
+  createMascotaAppt: (input: MascotaApptInput) => mascotasPost<MascotaAppt>('/appts', input),
+  updateMascotaAppt: (id: string, input: Partial<MascotaApptInput>) => mascotasPost<MascotaAppt>(`/appts/${encodeURIComponent(id)}`, input, 'PATCH'),
   schoolState: () => call<SchoolState>('/api/m/school/state'),
   schoolKeeper: () => call<SchoolKeeperState>('/api/m/school/keeper'),
   setSchoolStudent: (userId: string, enabled: boolean) =>

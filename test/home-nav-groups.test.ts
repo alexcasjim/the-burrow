@@ -36,7 +36,7 @@ describe('ISC-18 the desk sidebar, grouped', () => {
     expect(groups.map((group) => group.title)).toEqual([null, 'Scripture & memory', 'The house', 'Together']);
     expect(groups[0]!.items.map(navLabel)).toEqual(['Today']);
     expect(groups[1]!.items.map(({ href }) => href)).toEqual(['/remembrall']);
-    expect(groups[2]!.items.map(({ href }) => href)).toEqual(['/calendar', '/map', '/music', '/tasks', '/grocery', '/wall-settings']);
+    expect(groups[2]!.items.map(({ href }) => href)).toEqual(['/calendar', '/map', '/music', '/tasks', '/grocery', '/mascotas', '/wall-settings']);
     expect(groups[3]!.items.map(({ href }) => href)).toEqual(['/owlery', '/pensieve', '/family']);
     expect(keeper?.href).toBe(KEEPER_HREF);
     expect(groups.flatMap((group) => group.items).some(({ href }) => href === KEEPER_HREF)).toBe(false);
@@ -50,6 +50,15 @@ describe('ISC-18 the desk sidebar, grouped', () => {
     expect(navIcon('/wall-settings')).toBe('tv');
     expect(navHrefIsActive('/wall-settings', '/wall-settings')).toBe(true);
     expect(navHrefIsActive('/wall-settings', '/wall-settings/asks')).toBe(true);
+  });
+
+  test('Mascotas hangs in The house after Groceries, with the paw, and lights up on a ficha', () => {
+    expect(navIcon('/mascotas')).toBe('paw');
+    const house = NAV_GROUPS.find((group) => group.id === 'house')!.hrefs;
+    expect(house.indexOf('/mascotas')).toBe(house.indexOf('/grocery') + 1);
+    expect(navHrefIsActive('/mascotas', '/mascotas')).toBe(true);
+    expect(navHrefIsActive('/mascotas', '/mascotas/pet_abc')).toBe(true);
+    expect(navHrefIsActive('/grocery', '/mascotas/pet_abc')).toBe(false);
   });
 
   test('an empty group is dropped rather than drawn as a bare heading', () => {
@@ -120,7 +129,7 @@ describe('ISC-19 the phone bar: five slots, short words, the same for everyone',
 
 describe('ISC-20 every module in the registry keeps a door', () => {
   test('every registry module hangs in the sidebar groups, and in the More sheet', () => {
-    expect(MODULES.length).toBe(8);
+    expect(MODULES.length).toBe(9);
     const desk = groupNavigation(ADMIN_NAV);
     const deskHrefs = new Set([...desk.groups.flatMap((group) => group.items), ...(desk.keeper ? [desk.keeper] : [])].map(({ href }) => href));
     const sheet = renderToStaticMarkup(createElement(MobileNavigation, {
