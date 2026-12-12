@@ -215,7 +215,7 @@ export function toggleId(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
-/** "Pelusa no comió" / "Pelusa y Michi no comieron" / "Pelusa, Michi y Nala no comieron". */
+/** "Michi no comió" / "Michi y Pelusa no comieron" / "Michi, Pelusa y Garfield no comieron". */
 export function skippedLine(names: readonly string[]): string {
   if (names.length === 0) return '';
   if (names.length === 1) return `${names[0]} no comió`;

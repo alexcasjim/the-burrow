@@ -34,7 +34,7 @@ const STATE: MascotasState = {
     { pet_id: 'pet_a', pet_name: 'Firulais', slot: 'noche', walker_name: 'Alex', done: null },
   ],
   meals: [
-    { species: 'gato', label: 'Gatos (3)', slot: 'noche', pets: [{ id: 'pet_b', name: 'Michi', emoji: '😼' }, { id: 'pet_c', name: 'Pelusa', emoji: '' }, { id: 'pet_d', name: 'Nala', emoji: '' }], done: null, skipped: [] },
+    { species: 'gato', label: 'Gatos (3)', slot: 'noche', pets: [{ id: 'pet_b', name: 'Michi', emoji: '😼' }, { id: 'pet_c', name: 'Pelusa', emoji: '' }, { id: 'pet_d', name: 'Garfield', emoji: '' }], done: null, skipped: [] },
     { species: 'perro', label: 'Firulais', slot: 'noche', pets: [{ id: 'pet_a', name: 'Firulais', emoji: '' }], done: null, skipped: [] },
     { species: 'gato', label: 'Gatos (3)', slot: 'manana', pets: [{ id: 'pet_b', name: 'Michi', emoji: '' }, { id: 'pet_c', name: 'Pelusa', emoji: '' }], done, skipped: [{ id: 'pet_b', name: 'Michi' }] },
   ],
@@ -105,8 +105,8 @@ describe('dates are local days, in Spanish', () => {
     expect(mealButtonLabel(1, 0)).toBe('Ya comió');
     expect(mealButtonLabel(6, 0)).toBe('Ya comieron');
     expect(mealButtonLabel(6, 1)).toBe('Ya comieron (5 de 6)');
-    expect(skippedLine(['Pelusa'])).toBe('Pelusa no comió');
-    expect(skippedLine(['Pelusa', 'Nala'])).toBe('Pelusa y Nala no comieron');
+    expect(skippedLine(['Michi'])).toBe('Michi no comió');
+    expect(skippedLine(['Michi', 'Garfield'])).toBe('Michi y Garfield no comieron');
     expect(toggleId(['a'], 'b')).toEqual(['a', 'b']);
     expect(toggleId(['a', 'b'], 'a')).toEqual(['b']);
     expect(medSchedule({ every: 'diaria', times: ['08:00', '20:00'] })).toBe('Todos los días · 8:00 a. m. y 8:00 p. m.');
