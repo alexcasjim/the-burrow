@@ -9,10 +9,10 @@ import { today, type SupplyRow } from './view.ts';
 export type RecordAudit = (action: string, id: string, meta: Record<string, unknown>) => void;
 
 /** The system actor for the hourly lane: the same anonymous "clock" shape the zone clock audits with. */
-const CLOCK_ACTOR: Actor = { kind: 'anon', scopes: [] };
+export const CLOCK_ACTOR: Actor = { kind: 'anon', scopes: [] };
 export const clockAudit = (db: DB): RecordAudit => (action, id, meta) => audit(db, CLOCK_ACTOR, action, id, { ...meta, via: 'mascotas.sync' });
 
-function firstAdmin(db: DB): string | null {
+export function firstAdmin(db: DB): string | null {
   return db
     // guests: returns no other person's name: only an id for the audit and the grocery requester
     .query<{ id: string }, []>("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL ORDER BY sort, created_at, id LIMIT 1")

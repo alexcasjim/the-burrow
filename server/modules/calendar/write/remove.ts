@@ -58,7 +58,7 @@ export async function removeEvent(db: DB, payloadId: string, editor: Editor): Pr
     }
     let reply: Reply | null = null;
     try {
-      reply = await deleteWallEvent(db, token, id, etag, editGate(db));
+      reply = await deleteWallEvent(db, token, id, etag, editGate(db, editor.via === 'modulo'));
     } catch (error) {
       if (error instanceof WallRefusal) return notRemoved('refused', 'not_removed', 200, `Not removed. ${error.message}`);
       if (!(error instanceof LostAnswer)) throw error;

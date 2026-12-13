@@ -31,7 +31,7 @@ export const WALL_EVENTS_FILE = 'calendar/wall-events.json';
 /** The export paths `restoreWallEvents` reads. */
 export const FILES: readonly string[] = [WALL_EVENTS_FILE];
 
-const VIAS = ['wall', 'voice'] as const;
+const VIAS = ['wall', 'voice', 'modulo'] as const;
 const STATES = ['pending', 'saved', 'removed', 'abandoned'] as const;
 
 /**

@@ -1760,7 +1760,8 @@ export type MascotaApptKind = 'vet' | 'groomer' | 'otro';
 export type MascotaApptStatus = 'pendiente' | 'hecha' | 'cancelada';
 export type MascotaAppt = {
   id: string; pet_id: string; pet_name: string; kind: MascotaApptKind; day: string; time: string;
-  place: string; reason: string; status: MascotaApptStatus; notes: string; in_google: false;
+  place: string; reason: string; status: MascotaApptStatus; notes: string; in_google: boolean;
+  cal_state: 'ok' | 'pendiente' | 'no_configurado' | 'error';
 };
 export type MascotaCareKind = 'vacuna' | 'desparasitacion_interna' | 'desparasitacion_externa';
 export type MascotaCare = {

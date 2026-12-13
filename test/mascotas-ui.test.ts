@@ -43,8 +43,8 @@ const STATE: MascotasState = {
   ],
   doses: [{ med_id: 'med_a', pet_id: 'pet_b', pet_name: 'Michi', name: 'Gotas para los ojos', dose: '1 gota', time: '20:00', done: null }],
   appts: [
-    { id: 'ap_a', pet_id: 'pet_a', pet_name: 'Firulais', kind: 'vet', day: '2026-12-18', time: '10:00', place: 'Veterinaria San Pedro', reason: 'vacunas', status: 'pendiente', notes: '', in_google: false },
-    { id: 'ap_b', pet_id: 'pet_b', pet_name: 'Michi', kind: 'groomer', day: '2026-12-21', time: '', place: '', reason: 'baño y corte', status: 'pendiente', notes: '', in_google: false },
+    { id: 'ap_a', pet_id: 'pet_a', pet_name: 'Firulais', kind: 'vet', day: '2026-12-18', time: '10:00', place: 'Veterinaria San Pedro', reason: 'vacunas', status: 'pendiente', notes: '', in_google: false, cal_state: 'no_configurado' },
+    { id: 'ap_b', pet_id: 'pet_b', pet_name: 'Michi', kind: 'groomer', day: '2026-12-21', time: '', place: '', reason: 'baño y corte', status: 'pendiente', notes: '', in_google: false, cal_state: 'no_configurado' },
   ],
   care: [
     { id: 'c_a', pet_id: 'pet_b', pet_name: 'Michi', kind: 'desparasitacion_interna', name: 'Desparasitación', given_day: '2026-09-06', next_day: '2026-12-06', place: '', notes: '', state: 'overdue' },
@@ -145,10 +145,19 @@ describe('the portal', () => {
     for (const text of ['Pendientes de hoy', 'Nuestras mascotas', 'Próximas citas', 'Salud próxima', 'Viernes 11 de diciembre', 'Paseo de Firulais · Noche', 'Pendiente · asignado a Alex', 'Ya lo saqué', 'Gatos (3) · Noche', 'Medicamentos de hoy', 'Michi — Gotas para los ojos 1 gota · 8:00 p. m.', 'Vet — Firulais, vacunas', 'vie 18 dic · 10:00 a. m. · Veterinaria San Pedro', 'lun 21 dic · hora por confirmar', 'Nueva cita', 'Vencida hace 5 días', 'Próxima dosis: vie 18 dic']) {
       expect(html, text).toContain(text);
     }
-    expect(html.match(/Solo en The Burrow/g)).toHaveLength(2);
+    // Not connected to Google: no tag at all.
+    expect(html).not.toMatch(/Solo en The Burrow|Pendiente de subir/);
     expect(html).toContain('href="/mascotas/pet_a"');
     expect(html).toContain('No comió 2 de las últimas 6 comidas');
     expect(html).not.toMatch(/En Google Calendar/);
+  });
+  test('an appointment shows its Google Calendar tag only when connected', () => {
+    const [a, b] = STATE.appts;
+    const html = portal({ ...STATE, appts: [{ ...a!, in_google: true, cal_state: 'ok' }, { ...b!, cal_state: 'error' }] });
+    expect(html.match(/En Google Calendar/g)).toHaveLength(1);
+    expect(html.match(/Pendiente de subir a Google/g)).toHaveLength(1);
+    const settled = portal({ ...STATE, appts: [{ ...b!, status: 'cancelada', cal_state: 'error' }] });
+    expect(settled).not.toContain('Pendiente de subir');
   });
   test('done rows show who and offer undo; the walk button is gone', () => {
     const html = portal(STATE);
@@ -202,7 +211,7 @@ const FICHA: MascotaFichaData = {
   pet: MICHI,
   meds: [{ id: 'med_a', pet_id: 'pet_b', name: 'Gotas para los ojos', dose: '1 gota por ojo', every: 'diaria', times: ['08:00', '20:00'], start_day: '2026-12-01', end_day: '2026-12-30', notes: '', active: true, last_given: done }],
   care: [{ id: 'c_a', pet_id: 'pet_b', pet_name: 'Michi', kind: 'vacuna', name: 'Triple felina', given_day: '2026-01-09', next_day: '2027-01-09', place: 'Dra. Mora', notes: '', state: 'ok' }],
-  appts: [{ id: 'ap_b', pet_id: 'pet_b', pet_name: 'Michi', kind: 'groomer', day: '2026-12-21', time: '', place: '', reason: 'baño y corte', status: 'pendiente', notes: '', in_google: false }],
+  appts: [{ id: 'ap_b', pet_id: 'pet_b', pet_name: 'Michi', kind: 'groomer', day: '2026-12-21', time: '', place: '', reason: 'baño y corte', status: 'pendiente', notes: '', in_google: false, cal_state: 'no_configurado' }],
   meals: [{ day: '2026-12-11', slot: 'manana', done: true, skipped: true }, { day: '2026-12-10', slot: 'noche', done: true, skipped: false }, { day: '2026-12-09', slot: 'noche', done: false, skipped: false }],
   events: [{ at: new Date(2026, 11, 11, 7, 5).toISOString(), day: '2026-12-11', kind: 'meal_skip', text: 'No comió · mañana', by_name: 'Nati' }],
   weights: [
@@ -244,7 +253,7 @@ describe('the ficha', () => {
     expect(vacunas).toContain('En 29 días');
     const citas = ficha({ tab: 'citas' });
     expect(citas).toContain('Groomer — baño y corte');
-    expect(citas).toContain('Solo en The Burrow');
+    expect(citas).not.toContain('Pendiente de subir a Google');
     expect(citas).toContain('Cancelar cita');
     const comidas = ficha({ tab: 'comidas' });
     expect(comidas).toContain('Hoy');

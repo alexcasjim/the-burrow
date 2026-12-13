@@ -1,3 +1,4 @@
+import { sha256 } from '../../server/lib/ids.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createUser, setGrants } from '../../server/auth.ts';
@@ -48,6 +49,9 @@ const nora = () => userId('Nora');
 function populateCalendarWall(db: DB): void {
   db.query("INSERT INTO calendar_wall_events (google_id, added_by, via, state) VALUES (?, ?, 'wall', 'saved')")
     .run(`b0${'7'.repeat(32)}`, nora());
+  // A module's add (mascotas appointment): its id is made from the key the appointment carries.
+  db.query("INSERT INTO calendar_wall_events (google_id, added_by, via, state) VALUES (?, ?, 'modulo', 'saved')")
+    .run(`b0${sha256('mascotas-appt:appt_zz_fixture').slice(0, 32)}`, nora());
 }
 
 function populatePensieve(db: DB): void {
@@ -193,8 +197,8 @@ function populateMascotas(db: DB): void {
      VALUES ('care_zz_fixture', ?, 'vacuna', 'Zz Triple', '2026-08-01', '2027-08-01', 'Zz Clínica', '', ?)`,
   ).run('pet_zz_fixture_dog', AT);
   db.query(
-    `INSERT INTO mascotas_appts (id, pet_id, kind, day, time, place, reason, status, notes, created_at)
-     VALUES ('appt_zz_fixture', ?, 'vet', '2026-09-15', '09:30', 'Zz Clínica', 'Control', 'pendiente', '', ?)`,
+    `INSERT INTO mascotas_appts (id, pet_id, kind, day, time, place, reason, status, notes, created_at, cal_key, cal_state)
+     VALUES ('appt_zz_fixture', ?, 'vet', '2026-09-15', '09:30', 'Zz Clínica', 'Control', 'pendiente', '', ?, 'mascotas-appt:appt_zz_fixture', 'ok')`,
   ).run('pet_zz_fixture_cat', AT);
   const wt = db.query('INSERT INTO mascotas_weights (id, pet_id, day, kg, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
   wt.run('wt_zz_fixture_a', 'pet_zz_fixture_dog', '2026-08-01', 12.1, nora(), AT);

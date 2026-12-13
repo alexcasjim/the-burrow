@@ -35,19 +35,21 @@ export type EditAnswer = { status: number; body: { state: EditState; id: string;
  * adds (`voice.ts`), which takes no PIN: its own gate has already checked the
  * row and the Undo window, so it stands as the adder here.
  */
-export type Editor = { actor: Actor; userId: string; parent: boolean; via?: 'wall' | 'undo' };
+export type Editor = { actor: Actor; userId: string; parent: boolean; via?: 'wall' | 'undo' | 'modulo' };
 export type Opened = { id: string; token: string; etag: string };
 
-/** An edit's audit action and via: an Undo is an action of its own. */
-export function editAction(editor: Editor, op: 'change' | 'remove'): { action: string; via: 'wall' | 'undo' } {
-  return editor.via === 'undo' ? { action: 'calendar.wall.undo', via: 'undo' } : { action: `calendar.wall.${op}`, via: 'wall' };
+/** An edit's audit action and via: an Undo is an action of its own, and so is a module's edit. */
+export function editAction(editor: Editor, op: 'change' | 'remove'): { action: string; via: 'wall' | 'undo' | 'modulo' } {
+  if (editor.via === 'undo') return { action: 'calendar.wall.undo', via: 'undo' };
+  if (editor.via === 'modulo') return { action: `calendar.module.${op}`, via: 'modulo' };
+  return { action: `calendar.wall.${op}`, via: 'wall' };
 }
 
 export const answerEdit = (status: number, state: EditState, id: string, words: string, event?: WallMonthEvent): EditAnswer =>
   ({ status, body: { state, id: `family:${id}`, words, ...(event ? { event } : {}) } });
 
 /** One write row for a change or a removal, in flight until its answer. */
-export function startEdit(db: DB, id: string, op: 'change' | 'remove', via: 'wall' | 'undo' = 'wall'): number {
+export function startEdit(db: DB, id: string, op: 'change' | 'remove', via: 'wall' | 'undo' | 'modulo' = 'wall'): number {
   const seq = Number(db.query("INSERT INTO calendar_wall_writes (google_id, op, via, started_at, outcome) VALUES (?, ?, ?, ?, 'in_flight')")
     .run(id, op, via, Date.now()).lastInsertRowid);
   trackEdit(db, seq);
@@ -87,10 +89,17 @@ export async function openEdit(db: DB, payloadId: string, editor: Editor, op: 'c
     return op === 'remove' ? answerEdit(200, 'removed', id, 'Already removed.') : answerEdit(409, 'gone', id, 'This event was removed.');
   }
   if (row?.state !== 'saved') throw forbidden('the wall changes only events it added and saved');
-  if (row.added_by !== editor.userId && !editor.parent) {
-    throw forbidden('only the person who added it, or a parent, can change or remove it');
+  if (editor.via === 'modulo') {
+    // A module edits only what a module added (the key's id and this row's via say so), never a wall or voice add.
+    if (row.via !== 'modulo') throw forbidden('a module changes only events a module added');
+  } else {
+    // And the wall never edits a module's event: that event follows its appointment, not a PIN.
+    if (row.via === 'modulo') throw forbidden("the wall does not change a module's events");
+    if (row.added_by !== editor.userId && !editor.parent) {
+      throw forbidden('only the person who added it, or a parent, can change or remove it');
+    }
   }
-  const why = whyNot(db, Date.now());
+  const why = whyNot(db, Date.now(), editor.via === 'modulo');
   if (why && why.outcome !== 'cap') {
     db.transaction(() => refusedAudit(db, editor, action, id, why.outcome)).immediate();
     return answerEdit(409, op === 'change' ? 'not_changed' : 'not_removed', id, why.words);
@@ -140,9 +149,9 @@ export async function openEdit(db: DB, payloadId: string, editor: Editor, op: 'c
 }
 
 /** Checked again with no await before the fetch: the switch, the feed, the writer. */
-export function editGate(db: DB): () => void {
+export function editGate(db: DB, fromModule = false): () => void {
   return () => {
-    const why = whyNot(db, Date.now());
+    const why = whyNot(db, Date.now(), fromModule);
     if (why && why.outcome !== 'cap') throw new WallRefusal('refused', why.words, true);
     if (writerStatus(db).state !== 'ready') throw new WallRefusal('refused', "the wall's account is not ready", true);
   };
@@ -153,7 +162,8 @@ export async function changeEvent(db: DB, payloadId: string, fields: EventFields
   if ('status' in opened) return opened;
   const { id, token, etag } = opened;
   if (wallRow(db, id)?.state === 'removed') return answerEdit(409, 'gone', id, 'This event was removed.');
-  const seq = startEdit(db, id, 'change');
+  const { action: changeAction, via: changeVia } = editAction(editor, 'change');
+  const seq = startEdit(db, id, 'change', changeVia);
   let closed = false;
   const finish = (outcome: 'done' | 'refused' | 'not_sure', auditOutcome: string, row?: EventRow): EditAnswer | null => db.transaction(() => {
     if (row) {
@@ -164,20 +174,20 @@ export async function changeEvent(db: DB, payloadId: string, fields: EventFields
       if (current?.state !== 'saved' || newerDone?.op === 'remove') {
         finishEdit(db, seq, 'refused');
         closed = true;
-        audit(db, editor.actor, 'calendar.wall.change', id, { via: 'wall', outcome: 'gone' });
+        audit(db, editor.actor, changeAction, id, { via: changeVia, outcome: 'gone' });
         return answerEdit(409, 'gone', id, 'This event was removed.');
       }
       if (newerDone?.op === 'change') {
         finishEdit(db, seq, 'refused');
         closed = true;
-        audit(db, editor.actor, 'calendar.wall.change', id, { via: 'wall', outcome: 'superseded' });
+        audit(db, editor.actor, changeAction, id, { via: changeVia, outcome: 'superseded' });
         return answerEdit(200, 'not_changed', id, 'It changed while saving. Look again.');
       }
       writeMirrorRow(db, row);
     }
     finishEdit(db, seq, outcome);
     closed = true;
-    audit(db, editor.actor, 'calendar.wall.change', id, { via: 'wall', outcome: auditOutcome });
+    audit(db, editor.actor, changeAction, id, { via: changeVia, outcome: auditOutcome });
     return null;
   }).immediate();
   try {
@@ -201,7 +211,7 @@ export async function changeEvent(db: DB, payloadId: string, fields: EventFields
     }
     let reply: Reply | null = null;
     try {
-      reply = await patchWallEvent(db, token, id, { summary: fields.title, ...eventTimes(fields) }, etag, editGate(db));
+      reply = await patchWallEvent(db, token, id, { summary: fields.title, ...eventTimes(fields) }, etag, editGate(db, editor.via === 'modulo'));
     } catch (error) {
       if (error instanceof WallRefusal) {
         finish('refused', 'not_changed');

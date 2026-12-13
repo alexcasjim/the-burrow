@@ -144,8 +144,10 @@ function wallPeople(db: DB): WallPerson[] {
 /** Events the wall added and proved its own, from today to the mirror's far edge: what the wall may change or remove. */
 function wallAdded(db: DB, at: number): WallMonthEvent[] {
   const zone = tz();
+  // A module's events follow their own screen (mascotas); the wall cannot change them, so it does not offer them.
+  const modulo = new Set(db.query<{ google_id: string }, []>("SELECT google_id FROM calendar_wall_events WHERE via = 'modulo'").all().map((r) => `family:${r.google_id}`));
   return eventsBetween(db, dayOf(at, zone), syncWindow(at, zone).toDay, zone, '')
-    .filter((event) => event.added_by !== undefined)
+    .filter((event) => event.added_by !== undefined && !modulo.has(event.id))
     .map(({ location: _location, ...event }) => event);
 }
 

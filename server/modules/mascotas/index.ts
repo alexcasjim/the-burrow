@@ -17,6 +17,7 @@ import {
 } from './writes.ts';
 import { mascotasPanel, mascotasPanelApi } from './wall.ts';
 import { closeGroceryItem, startSupplySync, syncSupplyAlerts } from './sync.ts';
+import { startApptCalSweep, syncApptCal } from './cal.ts';
 import { monthOf } from './supplies.ts';
 import {
   Who, activePets, buildMonth, expenseOne, getSupply, supplyOne, syncPetWeight, weightOne, weightView, apptOne, buildFicha, buildState, buildWidget, careOne, doseView, getPet, medRow, medRule, medView,
@@ -194,6 +195,7 @@ export const mascotas: BurrowModule = {
   migrations: [
     { name: 'mascotas/001_schema.sql', sql: readFileSync(join(import.meta.dir, 'schema.sql'), 'utf8') },
     { name: 'mascotas/002_fase2.sql', sql: readFileSync(join(import.meta.dir, '002_fase2.sql'), 'utf8') },
+    { name: 'mascotas/003_cal.sql', sql: readFileSync(join(import.meta.dir, '003_cal.sql'), 'utf8') },
   ],
   routes: [
     {
@@ -472,13 +474,16 @@ export const mascotas: BurrowModule = {
         const place = textValue(b.place, 'place');
         const reason = textValue(b.reason, 'reason', { max: 200 });
         const notes = textValue(b.notes, 'notes', { max: 500, multiline: true });
-        return ctx.db.transaction(() => {
+        const id = ctx.db.transaction(() => {
           const id = rid('appt');
           ctx.db.query("INSERT INTO mascotas_appts (id, pet_id, kind, day, time, place, reason, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)")
             .run(id, pet.id, kind, day, time, place, reason, notes, now());
           audit(ctx.db, ctx.actor, 'mascotas.appt.add', id, { user: userId, pet: pet.id });
-          return apptOne(ctx.db, id);
+          return id;
         }).immediate();
+        // After the transaction, like the grocery sync: the appointment is saved whatever Google answers.
+        await syncApptCal(ctx.db, id, { actor: ctx.actor, adder: userId, force: true });
+        return apptOne(ctx.db, id);
       },
     },
     {
@@ -497,12 +502,15 @@ export const mascotas: BurrowModule = {
           status: has(b, 'status') ? enumValue(b.status, APPT_STATUS, 'status') : current.status,
           notes: has(b, 'notes') ? textValue(b.notes, 'notes', { max: 500, multiline: true }) : current.notes,
         };
-        return ctx.db.transaction(() => {
+        ctx.db.transaction(() => {
           ctx.db.query('UPDATE mascotas_appts SET kind = ?, day = ?, time = ?, place = ?, reason = ?, status = ?, notes = ? WHERE id = ?')
             .run(next.kind, next.day, next.time, next.place, next.reason, next.status, next.notes, current.id);
           audit(ctx.db, ctx.actor, 'mascotas.appt.edit', current.id, { user: userId, status: next.status });
-          return apptOne(ctx.db, current.id);
         }).immediate();
+        const changed = next.day !== current.day || next.time !== current.time || next.kind !== current.kind || next.reason !== current.reason
+          || next.status !== current.status;
+        await syncApptCal(ctx.db, current.id, { actor: ctx.actor, adder: userId, force: changed, moved: next.day !== current.day });
+        return apptOne(ctx.db, current.id);
       },
     },
     {
@@ -709,7 +717,10 @@ export const mascotas: BurrowModule = {
   widget,
   panel: mascotasPanel,
   panelApi: mascotasPanelApi,
-  start: (db) => startSupplySync(db),
+  start: (db) => {
+    startSupplySync(db);
+    startApptCalSweep(db);
+  },
   dailyHabits: mascotasHabits,
   exportContent: exportMascotas,
   restore: restoreMascotas,

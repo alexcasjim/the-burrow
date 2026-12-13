@@ -11,7 +11,8 @@ import type { DB } from '../../../db.ts';
 import type { EventRow } from '../sync.ts';
 import type { CalendarFeedState } from '../types.ts';
 
-export type Via = 'wall' | 'voice';
+/** `modulo`: another module of the house (mascotas) adding through `moduleEvents.ts`, never the wall's own sheet or Pat. */
+export type Via = 'wall' | 'voice' | 'modulo';
 export type WallState = 'pending' | 'saved' | 'removed' | 'abandoned';
 export type WallRow = { google_id: string; added_by: string; via: Via; state: WallState };
 export type WriteRow = {

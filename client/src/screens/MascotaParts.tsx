@@ -57,7 +57,7 @@ export function Row({
 
 const APPT_ICON: Record<MascotaAppt['kind'], IconName> = { vet: 'syringe', groomer: 'scissors', otro: 'cal' };
 
-/** One cita: "Vet — Firulais, vacunas", when and where, the "Solo en The Burrow" badge and its status buttons. */
+/** One cita: "Vet — Firulais, vacunas", when and where, its Google Calendar tag (only when the house is connected) and its status buttons. */
 export function ApptRow({
   appt, busy, onStatus, withPet = true,
 }: { appt: MascotaAppt; busy: boolean; onStatus: (id: string, status: MascotaApptStatus) => void; withPet?: boolean }) {
@@ -74,7 +74,9 @@ export function ApptRow({
       aside={(
         <span className="mas-aside-group">
           {settled ? <span className="mas-badge">{appt.status === 'hecha' ? 'Hecha' : 'Cancelada'}</span> : null}
-          <span className="mas-badge mas-badge-local">Solo en The Burrow</span>
+          {appt.in_google ? <span className="mas-badge mas-badge-local">En Google Calendar</span> : null}
+          {!appt.in_google && appt.status === 'pendiente' && (appt.cal_state === 'pendiente' || appt.cal_state === 'error')
+            ? <span className="mas-badge mas-badge-local">Pendiente de subir a Google</span> : null}
           {appt.status === 'pendiente' ? (
             <>
               <button className="mas-btn mas-ghost mas-sm" type="button" disabled={busy} onClick={() => onStatus(appt.id, 'hecha')}>Hecha</button>

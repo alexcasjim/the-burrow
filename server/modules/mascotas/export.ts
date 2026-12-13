@@ -118,6 +118,8 @@ const SPECS: Spec[] = [
       { key: 'day', check: day }, { key: 'time', check: clockOrEmpty }, { key: 'place', check: text },
       { key: 'reason', check: text }, { key: 'status', check: oneOf('pendiente', 'hecha', 'cancelada') },
       { key: 'notes', check: text }, { key: 'created_at', check: iso },
+      { key: 'cal_key', check: orNull((v) => typeof v === 'string' && /^mascotas-appt:[A-Za-z0-9_-]{1,80}$/.test(v)) },
+      { key: 'cal_state', check: oneOf('none', 'ok', 'pending', 'error', 'skipped') },
     ],
     render: (r, pets) =>
       `- ${petName(pets, r.pet_id)} · ${r.kind} · ${r.day} ${dash(r.time)} · ${r.status} · ${dash(r.place)} · ${dash(r.reason)}`,

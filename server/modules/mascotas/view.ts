@@ -28,6 +28,7 @@ type CareDbRow = CareRow & { kind: 'vacuna' | 'desparasitacion_interna' | 'despa
 type ApptRow = {
   id: string; pet_id: string; kind: 'vet' | 'groomer' | 'otro'; day: string; time: string; place: string;
   reason: string; status: 'pendiente' | 'hecha' | 'cancelada'; notes: string; created_at: string;
+  cal_key: string | null; cal_state: 'none' | 'ok' | 'pending' | 'error' | 'skipped';
 };
 
 export type Done = { by_id: string | null; by_name: string | null; at: string };
@@ -257,10 +258,13 @@ export function careOne(db: DB, id: string, day = today()) {
 
 /* --------------------------------------------------------------- appts */
 
+export type CalState = 'ok' | 'pendiente' | 'no_configurado' | 'error';
+const CAL_WORD: Record<ApptRow['cal_state'], CalState> = { ok: 'ok', pending: 'pendiente', skipped: 'pendiente', error: 'error', none: 'no_configurado' };
+
 export function apptView(r: ApptRow, petName: string) {
   return {
     id: r.id, pet_id: r.pet_id, pet_name: petName, kind: r.kind, day: r.day, time: r.time, place: r.place,
-    reason: r.reason, status: r.status, notes: r.notes, in_google: false as const,
+    reason: r.reason, status: r.status, notes: r.notes, in_google: r.cal_state === 'ok', cal_state: CAL_WORD[r.cal_state],
   };
 }
 

@@ -138,10 +138,15 @@ export function readEventFields(raw: unknown, at: number, opts?: { allowPastDay?
   return { title, day, allDay: false, start: body.start, end: body.end, days: 1 };
 }
 
-/** Why the wall may not add now, in words, or null (ISC-126, ISC-144). */
-export function whyNot(db: DB, at: number): { status: 409 | 429; outcome: string; words: string; reopensAt: number | null } | null {
+/**
+ * Why the wall may not add now, in words, or null (ISC-126, ISC-144).
+ * `fromModule` is set only by `moduleEvents.ts`: a module's own write skips the
+ * parents' wall switch (that switch is about adding at the wall) and nothing
+ * else here: the feed, the writer and the hourly cap are all still checked.
+ */
+export function whyNot(db: DB, at: number, fromModule = false): { status: 409 | 429; outcome: string; words: string; reopensAt: number | null } | null {
   if (!isStandaloneCalendar(db)) {
-    if (!addsAllowed(db)) return { status: 409, outcome: 'switched_off', words: 'A parent has not turned on adding events at the wall.', reopensAt: null };
+    if (!fromModule && !addsAllowed(db)) return { status: 409, outcome: 'switched_off', words: 'A parent has not turned on adding events at the wall.', reopensAt: null };
     if (familyState(db) !== 'connected') return { status: 409, outcome: 'feed_down', words: 'The family calendar is not connected right now.', reopensAt: null };
     const writer = writerStatus(db);
     if (writer.state === 'not_set_up') return { status: 409, outcome: 'not_set_up', words: "The wall's Google account is not set up.", reopensAt: null };
@@ -307,7 +312,7 @@ async function runAdd(db: DB, id: string, fp: string, input: AddInput): Promise<
   let refused: ReturnType<typeof whyNot> = null;
   db.transaction(() => {
     pruneWrites(db, at);
-    refused = whyNot(db, at);
+    refused = whyNot(db, at, input.via === 'modulo');
     if (refused) {
       recordAdd(db, input, id, refused.outcome);
       return;
@@ -355,7 +360,7 @@ async function runAdd(db: DB, id: string, fp: string, input: AddInput): Promise<
   }
   // Checked again with no await before the fetch: the switch, the feed, the writer.
   const gate = () => {
-    const why = whyNot(db, Date.now());
+    const why = whyNot(db, Date.now(), input.via === 'modulo');
     if (why && why.outcome !== 'cap') throw new WallRefusal('refused', why.words, true);
     if (writerStatus(db).state !== 'ready') throw new WallRefusal('refused', "the wall's account is not ready", true);
   };
