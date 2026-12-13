@@ -42,6 +42,8 @@ export const WALL_BLOCK_PLACES: Record<string, readonly WallView[]> = {
   // also carries the family's note from this block (F6, lane E), which moved that pin with this line.
   owlery: ['home', 'day'],
   tasks: ['home', 'family'],
+  // The Mascotas card takes the tasks card's box on the home board when the tasks board has no lists.
+  mascotas: ['home'],
   scriptorium: ['home', 'family'],
   map: ['home', 'house'],
 };

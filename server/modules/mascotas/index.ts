@@ -7,11 +7,15 @@ import { now, rid } from '../../lib/ids.ts';
 import { refusePatHouseToken } from '../../lib/pat.ts';
 import type { BurrowModule, Ctx, DailyHabitsCtx, ProvidedHabit, ViewCtx } from '../../module.ts';
 import { shiftDay } from '../calendar/time.ts';
-import { doseTimes, medDueOn, walkSlots, SLOTS, type Slot, type Species } from './due.ts';
+import { walkSlots, type Slot } from './due.ts';
 import { exportMascotas, restoreMascotas } from './export.ts';
 import {
   clockOrEmpty, clockValue, dayOrNull, dayValue, enumValue, has, isBirthday, objectValue, textValue,
 } from './validate.ts';
+import {
+  SPECIES, checkDose, dayParam, doseInput, eraseDose, eraseMeal, eraseWalk, mealInput, skippedInput, walkInput, writeDose, writeMeal, writeWalk,
+} from './writes.ts';
+import { mascotasPanel, mascotasPanelApi } from './wall.ts';
 import { closeGroceryItem, startSupplySync, syncSupplyAlerts } from './sync.ts';
 import { monthOf } from './supplies.ts';
 import {
@@ -19,7 +23,6 @@ import {
   mealView, petView, dosesDue, today, userIsWalker, walkView, houseDayOf,
 } from './view.ts';
 
-const SPECIES: readonly Species[] = ['perro', 'gato', 'otro'];
 const CARE_KINDS = ['vacuna', 'desparasitacion_interna', 'desparasitacion_externa'] as const;
 const APPT_KINDS = ['vet', 'groomer', 'otro'] as const;
 const APPT_STATUS = ['pendiente', 'hecha', 'cancelada'] as const;
@@ -34,10 +37,6 @@ function personFor(ctx: Ctx): string {
 }
 
 const body = async (ctx: Ctx) => objectValue(await ctx.body<unknown>());
-
-function dayParam(value: unknown): string {
-  return value === undefined || value === null || value === '' ? today() : dayValue(value, 'day');
-}
 
 /** The pet fields a body carries. On create every field takes its default; on patch only the ones present. */
 function petFields(db: Ctx['db'], b: Record<string, unknown>, partial: boolean): Record<string, string | number | null> {
@@ -90,28 +89,6 @@ function timesList(value: unknown): string {
   if (value === undefined || value === null) return '';
   if (!Array.isArray(value) || value.length > 8) throw badRequest('times debe ser una lista de hasta 8 horas HH:MM');
   return [...new Set(value.map((t) => clockValue(t, 'times')))].sort().join(',');
-}
-
-function walkInput(ctx: Ctx, b: Record<string, unknown>) {
-  const pet = getPet(ctx.db, typeof b.pet_id === 'string' ? b.pet_id : '');
-  const slot = enumValue(b.slot, SLOTS, 'slot');
-  if (!walkSlots(pet.walks_per_day).includes(slot)) throw badRequest(`${pet.name} no tiene paseo de ${slot === 'manana' ? 'mañana' : 'noche'}`);
-  return { pet, slot, day: dayParam(b.day) };
-}
-
-function mealInput(ctx: Ctx, b: Record<string, unknown>) {
-  const species = enumValue(b.species, SPECIES, 'species');
-  const slot = enumValue(b.slot, SLOTS, 'slot');
-  const pets = activePets(ctx.db).filter((p) => p.species === species);
-  if (pets.length === 0) throw badRequest('no hay mascotas de esa especie');
-  return { species, slot, pets, day: dayParam(b.day) };
-}
-
-function doseInput(ctx: Ctx, b: Record<string, unknown>) {
-  const med = medRow(ctx.db, typeof b.med_id === 'string' ? b.med_id : '');
-  const time = clockOrEmpty(b.time, 'time');
-  const pet = getPet(ctx.db, med.pet_id);
-  return { med, pet, time, day: dayParam(b.day) };
 }
 
 function widget(ctx: ViewCtx) {
@@ -282,10 +259,9 @@ export const mascotas: BurrowModule = {
       handler: async (ctx) => {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
-        const { pet, slot, day } = walkInput(ctx, await body(ctx));
+        const { pet, slot, day } = walkInput(ctx.db, await body(ctx));
         return ctx.db.transaction(() => {
-          ctx.db.query('INSERT INTO mascotas_walks (pet_id, day, slot, done_by, done_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-            .run(pet.id, day, slot, userId, now());
+          writeWalk(ctx.db, pet.id, day, slot, userId);
           audit(ctx.db, ctx.actor, 'mascotas.walk.mark', pet.id, { user: userId, day, slot });
           return walkView(ctx.db, new Who(ctx.db, userId), pet, slot, day);
         }).immediate();
@@ -296,9 +272,9 @@ export const mascotas: BurrowModule = {
       handler: async (ctx) => {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
-        const { pet, slot, day } = walkInput(ctx, await body(ctx));
+        const { pet, slot, day } = walkInput(ctx.db, await body(ctx));
         return ctx.db.transaction(() => {
-          ctx.db.query('DELETE FROM mascotas_walks WHERE pet_id = ? AND day = ? AND slot = ?').run(pet.id, day, slot);
+          eraseWalk(ctx.db, pet.id, day, slot);
           audit(ctx.db, ctx.actor, 'mascotas.walk.undo', pet.id, { user: userId, day, slot });
           return walkView(ctx.db, new Who(ctx.db, userId), pet, slot, day);
         }).immediate();
@@ -310,21 +286,10 @@ export const mascotas: BurrowModule = {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
         const b = await body(ctx);
-        const { species, slot, pets, day } = mealInput(ctx, b);
-        const raw = b.skipped ?? [];
-        if (!Array.isArray(raw) || raw.some((id) => typeof id !== 'string')) throw badRequest('skipped debe ser una lista de ids');
-        const skipped = [...new Set(raw as string[])];
-        for (const id of skipped) {
-          if (!pets.some((p) => p.id === id)) throw badRequest('skipped solo admite mascotas de ese grupo');
-        }
+        const { species, slot, pets, day } = mealInput(ctx.db, b);
+        const skipped = skippedInput(b.skipped, pets);
         return ctx.db.transaction(() => {
-          ctx.db.query('INSERT INTO mascotas_meals (day, slot, species, done_by, done_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-            .run(day, slot, species, userId, now());
-          ctx.db.query('DELETE FROM mascotas_meal_skips WHERE day = ? AND slot = ? AND pet_id IN (SELECT id FROM mascotas_pets WHERE species = ?)')
-            .run(day, slot, species);
-          for (const id of skipped) {
-            ctx.db.query('INSERT INTO mascotas_meal_skips (day, slot, pet_id) VALUES (?, ?, ?)').run(day, slot, id);
-          }
+          writeMeal(ctx.db, species, day, slot, userId, skipped);
           audit(ctx.db, ctx.actor, 'mascotas.meal.mark', species, { user: userId, day, slot, skipped });
           return mealView(ctx.db, new Who(ctx.db, userId), species, slot, day, pets);
         }).immediate();
@@ -335,11 +300,9 @@ export const mascotas: BurrowModule = {
       handler: async (ctx) => {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
-        const { species, slot, pets, day } = mealInput(ctx, await body(ctx));
+        const { species, slot, pets, day } = mealInput(ctx.db, await body(ctx));
         return ctx.db.transaction(() => {
-          ctx.db.query('DELETE FROM mascotas_meals WHERE day = ? AND slot = ? AND species = ?').run(day, slot, species);
-          ctx.db.query('DELETE FROM mascotas_meal_skips WHERE day = ? AND slot = ? AND pet_id IN (SELECT id FROM mascotas_pets WHERE species = ?)')
-            .run(day, slot, species);
+          eraseMeal(ctx.db, species, day, slot);
           audit(ctx.db, ctx.actor, 'mascotas.meal.undo', species, { user: userId, day, slot });
           return mealView(ctx.db, new Who(ctx.db, userId), species, slot, day, pets);
         }).immediate();
@@ -414,13 +377,10 @@ export const mascotas: BurrowModule = {
       handler: async (ctx) => {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
-        const { med, pet, time, day } = doseInput(ctx, await body(ctx));
-        if (!medDueOn(medRule(med), day) || !doseTimes(med.times).includes(time)) {
-          throw badRequest('esa dosis no corresponde a ese día u hora');
-        }
+        const { med, pet, time, day } = doseInput(ctx.db, await body(ctx));
+        checkDose(med, day, time);
         return ctx.db.transaction(() => {
-          ctx.db.query('INSERT INTO mascotas_doses (med_id, day, time, given_by, given_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-            .run(med.id, day, time, userId, now());
+          writeDose(ctx.db, med.id, day, time, userId);
           audit(ctx.db, ctx.actor, 'mascotas.dose.give', med.id, { user: userId, day, time });
           return doseView(ctx.db, new Who(ctx.db, userId), med, pet.name, day, time);
         }).immediate();
@@ -431,9 +391,9 @@ export const mascotas: BurrowModule = {
       handler: async (ctx) => {
         refusePatHouseToken(ctx);
         const userId = personFor(ctx);
-        const { med, pet, time, day } = doseInput(ctx, await body(ctx));
+        const { med, pet, time, day } = doseInput(ctx.db, await body(ctx));
         return ctx.db.transaction(() => {
-          ctx.db.query('DELETE FROM mascotas_doses WHERE med_id = ? AND day = ? AND time = ?').run(med.id, day, time);
+          eraseDose(ctx.db, med.id, day, time);
           audit(ctx.db, ctx.actor, 'mascotas.dose.undo', med.id, { user: userId, day, time });
           return doseView(ctx.db, new Who(ctx.db, userId), med, pet.name, day, time);
         }).immediate();
@@ -747,6 +707,8 @@ export const mascotas: BurrowModule = {
     },
   ],
   widget,
+  panel: mascotasPanel,
+  panelApi: mascotasPanelApi,
   start: (db) => startSupplySync(db),
   dailyHabits: mascotasHabits,
   exportContent: exportMascotas,

@@ -37,7 +37,7 @@ export type PanelReader = {
  * and who has read it, and its Pensieve photos (taken on this date in earlier
  * years, captioned "On this day").
  */
-export const DAY_BLOCKS = ['calendar', 'tasks', 'devotions', 'pensieve'] as const;
+export const DAY_BLOCKS = ['calendar', 'tasks', 'devotions', 'pensieve', 'mascotas'] as const;
 
 type Blocks = WallPanel['blocks'];
 /**

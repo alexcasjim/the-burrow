@@ -145,7 +145,7 @@ export function walkView(db: DB, who: Who, pet: PetRow, slot: Slot, day: string)
   };
 }
 
-function walksFor(db: DB, who: Who, pets: readonly PetRow[], day: string) {
+export function walksFor(db: DB, who: Who, pets: readonly PetRow[], day: string) {
   return pets.flatMap((pet) => walkSlots(pet.walks_per_day).map((slot) => walkView(db, who, pet, slot, day)));
 }
 
@@ -172,7 +172,7 @@ export function mealView(db: DB, who: Who, species: Species, slot: Slot, day: st
   };
 }
 
-function mealsFor(db: DB, who: Who, pets: readonly PetRow[], day: string) {
+export function mealsFor(db: DB, who: Who, pets: readonly PetRow[], day: string) {
   return mealBlocks(pets.map((p) => p.species)).flatMap((species) =>
     (['manana', 'noche'] as const).map((slot) => mealView(db, who, species, slot, day, pets as PetRow[])));
 }

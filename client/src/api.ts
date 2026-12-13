@@ -1820,6 +1820,29 @@ export type MascotasWidget = {
   next_appt: { pet_name: string; kind: MascotaApptKind; day: string; time: string } | null;
   low_supplies: { name: string; days_left: number; in_grocery: boolean }[];
 };
+
+/* ===== mascotas wall (Fase 3, var/plan-mascotas-f3.md sections 1-2): the Mascotas card on the kitchen wall ===== */
+export type MascotasPanelRow = {
+  key: string;
+  kind: 'walk' | 'meal' | 'dose';
+  icon: string;
+  title: string;
+  action: string;
+  pet_id?: string; species?: MascotaSpecies; slot?: MascotaSlot; med_id?: string; time?: string;
+  skip_pets?: { id: string; name: string; emoji: string }[];
+  done: { by_name: string | null; at: string } | null;
+  skipped_names: string[];
+};
+export type MascotasPanelBlock = {
+  day: string;
+  people: { id: string; name: string; emoji: string | null }[];
+  rows: MascotasPanelRow[];
+};
+/** What a wall write sends; `by` null/absent is "Cocina". The day is always the house day. */
+export type MascotasPanelWrite =
+  | { path: 'walk' | 'walk/undo'; body: { pet_id: string; slot: MascotaSlot; by?: string | null } }
+  | { path: 'meal' | 'meal/undo'; body: { species: MascotaSpecies; slot: MascotaSlot; by?: string | null; skipped?: string[] } }
+  | { path: 'dose' | 'dose/undo'; body: { med_id: string; time: string; by?: string | null } };
 /** The body of a create/edit pet form. Empty strings are sent as "" (clears the field), null clears a number. */
 export type MascotaPetInput = {
   name: string; species: MascotaSpecies; breed?: string; emoji?: string; birthday?: string | null;
@@ -3774,6 +3797,16 @@ export const api = {
   panelPensieveMemoriesYear: (year: number) => call<PensieveWallYearDay>(`/api/panel/m/pensieve/memories/${year}`),
   panelGroceryState: () =>
     call<GroceryPanelState>('/api/panel/m/grocery/state'),
+  /* mascotas wall: login-free panel routes, writes only from BURROW_WALL_NETS (the server answers 404 elsewhere) */
+  panelMascotasState: () => call<MascotasPanelBlock>('/api/panel/m/mascotas/state'),
+  panelMascotasWrite: (w: MascotasPanelWrite) =>
+    call<{ block: MascotasPanelBlock }>(`/api/panel/m/mascotas/${w.path}`, { method: 'POST', body: JSON.stringify(w.body) }),
+  panelMascotasWalk: (body: { pet_id: string; slot: MascotaSlot; by?: string | null }) =>
+    call<{ block: MascotasPanelBlock }>('/api/panel/m/mascotas/walk', { method: 'POST', body: JSON.stringify(body) }),
+  panelMascotasMeal: (body: { species: MascotaSpecies; slot: MascotaSlot; by?: string | null; skipped?: string[] }) =>
+    call<{ block: MascotasPanelBlock }>('/api/panel/m/mascotas/meal', { method: 'POST', body: JSON.stringify(body) }),
+  panelMascotasDose: (body: { med_id: string; time: string; by?: string | null }) =>
+    call<{ block: MascotasPanelBlock }>('/api/panel/m/mascotas/dose', { method: 'POST', body: JSON.stringify(body) }),
   panelTasksToday: () => call<TasksBoard>('/api/panel/m/tasks/today'),
   /** The login-free wall reads the session; its controls go through `tasksWall` with a parent's wall session. */
   panelZoneMode: () => call<ZoneModeView>('/api/panel/m/tasks/zone-mode'),
@@ -3855,6 +3888,7 @@ export const api = {
         telly?: TellyPanelBlock;
         typing?: TypingPanelBlock;
         pensieve?: PensievePanelBlock;
+        mascotas?: MascotasPanelBlock;
       };
     }>('/api/panel'),
   copyworkAssignments: (user?: string) =>
